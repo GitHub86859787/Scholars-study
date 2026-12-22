@@ -59,3 +59,13 @@ def quadgrid(q,nu,nv,z=None):
     u,v=np.meshgrid(np.linspace(0,1,nu+1),np.linspace(0,1,nv+1)); q=np.asarray(q,float); P=((1-u)*(1-v))[...,None]*q[0]+(u*(1-v))[...,None]*q[1]+(u*v)[...,None]*q[2]+((1-u)*v)[...,None]*q[3]
     if z is not None: P[...,2]+=z(u,v)
     return P,u,v
+
+def refine(c,m=.13):
+    "大块的面加密，转回原图角度时不会错位"
+    import cv2
+    P=c['P']; h,w=P.shape[:2]; a=[np.interp(np.linspace(0,n-1,(n-1)*max(1,int(np.ceil(e/m)))+1),np.arange(n),np.arange(n)) for n,e in((w,np.linalg.norm(np.diff(P,axis=1),axis=-1).max()),(h,np.linalg.norm(np.diff(P,axis=0),axis=-1).max()))]
+    if len(a[0])==w and len(a[1])==h: return c
+    X,Y=np.meshgrid(*a); i=np.minimum(X.astype(int),w-2); j=np.minimum(Y.astype(int),h-2); fx,fy=(X-i)[...,None],(Y-j)[...,None]; f=lambda A:(A[j,i]*(1-fx)+A[j,i+1]*fx)*(1-fy)+(A[j+1,i]*(1-fx)+A[j+1,i+1]*fx)*fy
+    o=dict(c); o['P']=f(P); o['N']=f(c['N']); o['u']=np.interp(a[0],np.arange(w),c['u']); o['v']=np.interp(a[1],np.arange(h),c['v'])
+    if 'H' in c: o['H']=f(c['H'])
+    return o

@@ -22,7 +22,7 @@ ca=cel[...,3]>150; bl=pol(cg([(1140,430),(1150,330),(1200,230),(1280,165),(1390,
 src={k:dk for k in it}; src.update(map=mp,ball=cel,globe=cel)
 IM={}
 for k,m in it.items():   # 轮廓外只借最近的几个像素，再远就算“原图没画”
-    m=m&(src[k][...,3]>120); er=cv2.erode(m.astype(np.uint8),np.ones((3,3))) if m.sum()>500 and k not in('desk','map') else m.astype(np.uint8); d,lab=cv2.distanceTransformWithLabels(1-er,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL); ys,xs=np.nonzero(er); q=np.zeros(lab.max()+1,int); q[lab[ys,xs]]=np.arange(len(ys)); j=q[lab]; im=src[k][ys[j],xs[j],:3].astype(np.float32); lim={'desk':2.5,'map':3,'chair':4,'table':8,'globe':6,'throw':12,'throw2':8}.get(k,7); IM[k]=(im,np.clip((lim+2.5-d)/2.5,0,1).astype(np.float32),m)
+    m=m&(src[k][...,3]>120); m=cv2.erode(m.astype(np.uint8),np.ones((5,5)))>0 if k=='chair' else m; er=cv2.erode(m.astype(np.uint8),np.ones((3,3))) if m.sum()>500 and k not in('desk','map') else m.astype(np.uint8); d,lab=cv2.distanceTransformWithLabels(1-er,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL); ys,xs=np.nonzero(er); q=np.zeros(lab.max()+1,int); q[lab[ys,xs]]=np.arange(len(ys)); j=q[lab]; im=src[k][ys[j],xs[j],:3].astype(np.float32); lim={'desk':2.5,'map':3,'chair':4,'table':8,'globe':6,'throw':12,'throw2':8}.get(k,7); IM[k]=(im,np.clip((lim+2.5-d)/2.5,0,1).astype(np.float32),m)
 # ---------- 从原图取底纹 ----------
 def tile(im,x0,y0,x1,y1,n=512,up=2.2,amp=1.):
     p=im[y0:y1,x0:x1,:3].astype(np.float32); lo=cv2.GaussianBlur(p,(0,0),9); d=(p+6)/(lo+6); d=1+(d-1)*amp; d=np.vstack([np.hstack([d,d[:,::-1]]),np.hstack([d,d[:,::-1]])[::-1]]); return cv2.resize(d,None,fx=up,fy=up,interpolation=cv2.INTER_CUBIC)
@@ -74,7 +74,7 @@ for g,(x0,y0,x1,y1) in WG.items():
 def uvart(c,P):
     of=OF.get(c['obj']); p=P2(P) if of is None else P2(P-of[0])+of[1]; g=c.get('wg')
     if g: a,b,c0,d=warp[g]; return c0+(p-a)/(b-a)*(d-c0)
-    if c['obj'] in AF: return np.c_[p,np.ones(len(p))]@AF[c['obj']]
+    if c['obj'] in AF: return AF[c['obj']](P)
     return p
 def samp(t,a):
     if t.ndim==3: i=np.floor(a); fr=a-i; a=(i+np.clip((fr-.5)*2.2+.5,0,1)).astype(np.float32)
@@ -153,10 +153,10 @@ cv2.imwrite('rug.png',cv2.cvtColor(np.dstack([np.clip(out,0,255),np.clip(al_*255
 FL_=4.2; fc=(cx+.25,(y0+y1)/2); n_=1700; X,Y=np.meshgrid(fc[0]-FL_+(np.arange(n_)+.5)*2*FL_/n_,fc[1]+FL_-(np.arange(n_)+.5)*2*FL_/n_); a=P2(np.stack([X,Y,0*X],-1).reshape(-1,3)); xx,yy=a[:,0],a[:,1]; lo,hi=1120.,1668.; t=np.mod(yy-lo,2*(hi-lo)); yy=lo+np.where(t>hi-lo,2*(hi-lo)-t,t); t=np.mod(xx-40,2*820); xx=40+np.where(t>820,1640-t,t); im=samp(bg[...,:3].astype(np.float32),np.stack([xx,yy],-1).astype(np.float32)).reshape(n_,n_,3)
 rad=np.hypot(X-fc[0],Y-fc[1])/FL_; im*=(np.clip((1-rad)/.45,0,1)**1.3*(.3+.7*groundao(X,Y,.001,10)))[...,None]; cv2.imwrite('floor.jpg',np.clip(im,0,255).astype(np.uint8)[...,::-1],[1,86]); json.dump(dict(rug=rug,floor=[fc[0]-FL_,fc[0]+FL_,fc[1]-FL_,fc[1]+FL_],cam=dict(C=K['C'].tolist(),pitch=float(PITCH),f=float(K['f']),px=PX,py=PY),desk=[W_ if False else 1.9,D,H]),open('scene.json','w')); print('地面',round(time.time()-t0,1),'s')
 # ---------- 导出 ----------
-ps=[];uv=[];ix=[];n=0
+ps=[];uv=[];ix=[];n=0; C=[refine(c) for c in C]; hd=np.concatenate([proj(K,c['P'].reshape(-1,3)-(OF[c['obj']][0] if c['obj'] in OF else 0))[:,2]+c.get('db',0) for c in C]).astype(np.float32)
 for c in C:
     h,w=c['P'].shape[:2]; u,v=np.meshgrid(c['u'],c['v']); ps.append(c['P'].reshape(-1,3)); uv.append(np.stack([(c['ax']+u*c['tw'])/AW,(c['ay']+v*c['th'])/AH],-1).reshape(-1,2)); i=np.arange(h*w).reshape(h,w)+n; a,b,e,f=i[:-1,:-1],i[1:,:-1],i[:-1,1:],i[1:,1:]; ix.append(np.stack([a,b,e,b,f,e],-1).reshape(-1)); n+=h*w
 ps=np.concatenate(ps).astype(np.float32); uv=np.concatenate(uv).astype(np.float32); ix=np.concatenate(ix).astype(np.uint32)
-np.savez('mesh.npz',ps=ps,uv=uv,ix=ix); cov={}
+hm=np.concatenate([uvart(c,c['P'].reshape(-1,3)) for c in C]).astype(np.float32); np.savez('mesh.npz',ps=ps,uv=uv,ix=ix,hm=hm,hd=hd); cov={}
 for c in C: cov.setdefault(c['obj'],[]).append((c['cov'],c['tw']*c['th']))
 print({k:f"{100*sum(a*b for a,b in v)/sum(b for a,b in v):.0f}%" for k,v in cov.items()},'顶点',n,'面',len(ix)//3)

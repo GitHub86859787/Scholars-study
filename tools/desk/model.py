@@ -3,6 +3,12 @@ from cam import *; from geo import *; import geo
 from scipy.optimize import least_squares
 OBJ={}   # 名字: sym=对称变换（看不见的面去找对称的那一面取画），warp=在图上对齐的外框
 WG={}; AF={}; OF={}
+class Warp:
+    "把模型上的几个标志点精确对到原图上，其余按位置平滑过渡"
+    def __init__(s,M,loc,dst,proj):
+        s.Mi=np.linalg.inv(M); s.proj=proj; loc=np.asarray(loc,float); s.c=loc.mean(0); s.k=np.ptp(loc,axis=0).max()/2; A=s.f(loc); r=np.asarray(dst,float)-proj(xf(M,loc)); s.w=np.linalg.solve(A.T@A+np.eye(A.shape[1])*2e-3,A.T@r); print('  校准残差',np.abs(A@s.w-r).max().round(1))
+    def f(s,p): p=(p-s.c)/s.k; x,y,z=p.T; return np.stack([np.ones_like(x),x,y,z,x*y,x*z,y*z],1)
+    def __call__(s,P): return s.proj(P)+s.f(np.clip(xf(s.Mi,P),s.c-1.6*s.k,s.c+1.6*s.k))@s.w
 rng=np.random.default_rng(5)
 c1=lambda P:[(165+x/4,1035+y/4) for x,y in P]
 c2=lambda P:[(190+x/4,1295+y/4) for x,y in P]
@@ -57,13 +63,14 @@ def map_():
         if len(n0): Y[0,j]=max(Y[0,j],n0[0]+.5)
         if len(n1): Y[-1,j]=min(Y[-1,j],n1[-1]-.5)
     v=np.linspace(0,1,61)[:,None]; u=np.linspace(0,1,nu+1)[None]; e=np.minimum(np.minimum(u,1-u)*1.2,np.minimum(v,1-v)); z=H+.0035+.010*np.exp(-e/.035)*(.45+.55*np.sin(u*9+v*7)**2)+.0015*np.sin(u*13)*np.sin(v*11)
-    P=U(X,Y,z); grid(P,'paper',o,out=(0,0,1),ink=0,dens=1.6);
+    P=U(X,Y,z+.002); grid(P,'paper',o,out=(0,0,1),ink=0,dens=1.6);
 # ---------- 台灯 ----------
 def lamp():
     o='lamp'; p=U(264.3,1137,H); q=(p[0],p[1]); s=1/pxm(p); OBJ[o]=dict(sym=about(q,(180,))+[mir(q,0)]); A=about(q); z=lambda y:hz(q,y)-H; k=lambda r,y:(r*s,z(y))
     f=lambda L,**kw: lathe([(r*s,h) for r,h in L],'brass',o,T(*q,H),sm=3,seg=36,sym=A,dens=1.5,**kw)
     zb=z(1118); f([(4,zb+.004),(7,zb),(9.5,zb-.012),(12,zb*.62),(16.5,zb*.45),(18.3,zb*.30),(18.6,zb*.18),(17.6,zb*.10),(18.2,.006),(17.5,0),(0,0)])
     zs=z(1088); f([(2.2,zs+.03),(2.1,zs-.01),(2.0,z(1096)),(3.6,z(1098)),(3.6,z(1100)),(2.0,z(1102)),(2.4,z(1105)),(4.2,z(1108)),(4.4,z(1111)),(2.6,z(1114)),(4.6,z(1116)),(5.2,z(1118)),(5,zb-.004)])
+    p0=U(PX,1137,H); OF['lamp']=OF['shade']=(np.array([p[0]-p0[0],p[1]-p0[1],0.]),np.array([264.3-PX,0.]))
     # 绿玻璃灯罩：横放的半圆筒，两头收窄
     OBJ['shade']=dict(sym=[mir(q,90),mir(q,0),T(q[0],q[1],0,rz=180)@T(-q[0],-q[1],0)]); Lx=24.2*s; R=15.6*s; zc=z(1072.5); zs=zc; a=np.radians(np.linspace(-12,192,27)); t=np.linspace(-1,1,29); taper=1-.20*np.clip((np.abs(t)-.62)/.38,0,1)**1.4
     def sh(r): return np.stack([np.broadcast_to(t*Lx,(27,29)),-(np.cos(a)[:,None]*(r*1.18)*taper)*np.ones(29),zc+np.sin(a)[:,None]*r*taper*np.ones(29)],-1)
@@ -118,19 +125,19 @@ def table():
     cup('cup2',395,1366,h,rc=10.8,rs=17.8,top=1354)
 # ---------- 皮椅 ----------
 def chair():
-    o='chair'; L=dict(btl=(199,1308),btr=(276,1343),brr=(281,1459),brl=(211,1424),fr=(281,1510),fl=(216,1461),ar=(350,1356),al=(272,1308)); keys=list(L)
+    o='chair'; L=dict(btl=(199,1308),btr=(276,1343),brr=(281,1459),brl=(211,1424),fr=(281,1510),fl=(216,1461),ar=(350,1356),al=(272,1308),ff=(347,1474)); keys=list(L)
     def pts(q): 
-        x,y,yaw,wd,dp,hb,ha,lean,lg=q; M=T(x,y,0,rz=yaw*57.3); w=wd/2; return xf(M,np.array([[-w,-lean,hb],[w,-lean,hb],[w,0,lg],[-w,0,lg],[w-.05,.04,0],[-w+.05,.04,0],[w,dp,ha],[-w,dp,ha]]))
-    r=least_squares(lambda q:np.concatenate([((P2(pts(q))-np.array([L[k] for k in keys]))*np.array([1,1,1,1,1,1,.6,.6])[:,None]).ravel(),(np.array(q)[[3,4,5,6,7,8]]-[.56,.58,1.10,.64,.05,.30])*[260,60,45,40,150,60]]),[-.7,-1.2,-.5,.6,.6,1.,.6,.1,.24],x_scale=.1); x,y,yaw,wd,dp,hb,ha,lean,lg=r.x; print('椅子',np.round(r.x,2),'误差',np.abs(P2(pts(r.x))-np.array([L[k] for k in keys])).max(1).round(1))
-    M=T(x,y,0,rz=yaw*57.3); w=wd/2; src=P2(pts(r.x)); dst=np.array([L[k] for k in keys]); AF['chair']=np.linalg.lstsq(np.c_[src,np.ones(8)],dst,rcond=None)[0]; print('校准后误差',np.abs(np.c_[src,np.ones(8)]@AF['chair']-dst).max(1).round(1)); AF['throw']=AF['throw2']=AF['chair']; OBJ[o]=dict(sym=[mir((x,y),yaw*57.3)]); tk=.115; sl=lean/(hb-lg); hs=ha-.17
+        x,y,yaw,wd,dp,hb,ha,lean,lg=q; M=T(x,y,0,rz=yaw*57.3); w=wd/2; return xf(M,np.array([[-w,-lean,hb],[w,-lean,hb],[w,0,lg],[-w,0,lg],[w-.05,.04,0],[-w+.05,.04,0],[w,dp,ha],[-w,dp,ha],[w-.05,dp-.04,0]]))
+    r=least_squares(lambda q:np.concatenate([((P2(pts(q))-np.array([L[k] for k in keys]))*np.array([1,1,1,1,1,1,.6,.6,.5])[:,None]).ravel(),(np.array(q)[[3,4,5,6,7,8]]-[.62,.60,1.06,.63,.06,.27])*[500,120,160,60,200,90]]),[-.7,-1.2,-.5,.6,.6,1.,.6,.1,.24],x_scale=.1); x,y,yaw,wd,dp,hb,ha,lean,lg=r.x; print('椅子',np.round(r.x,2),'误差',np.abs(P2(pts(r.x))-np.array([L[k] for k in keys])).max(1).round(1))
+    M=T(x,y,0,rz=yaw*57.3); w=wd/2; AF['chair']=Warp(M,xf(np.linalg.inv(M),pts(r.x)),[L[k] for k in keys],P2); AF['throw']=AF['throw2']=AF['chair']; OBJ[o]=dict(sym=[mir((x,y),yaw*57.3)]); tk=.115; sl=lean/(hb-lg); hs=ha-.11
     B=M.copy(); S=np.eye(4); S[1,2]=-sl; S[1,3]=sl*lg; B=M@S   # 靠背后仰
-    hc=hb-.062; bz=(lg+hc)/2; bh=hc-lg
+    hc=hb-.045; bz=(lg+hc)/2; bh=hc-lg
     rbox(wd-.02,tk,bh,.02,'leather',o,B@T(0,tk/2,bz),n=1)
     def tuft(P):
         P=P.copy(); m=P[...,1]>0; u=P[...,0]/(wd-.17); v=(P[...,2])/(bh*.62); f=np.abs(np.sin(np.pi*(u*2.5+v*2.0)))*np.abs(np.sin(np.pi*(u*2.5-v*2.0))); e=np.clip((.5-np.abs(u))*6,0,1)*np.clip((.5-np.abs(v))*6,0,1); P[...,1]+=np.where(m,(.010+.034*f**.45)*e,0); return P
     zb0,zb1=hs+.02,hb-.10; bh2=zb1-zb0; bh=bh2/.62*1.0
     rbox(wd-.17,.06,bh2,.022,'tan',o,B@T(0,tk+.012,(zb0+zb1)/2),fn=tuft,n=34,skip=('front',),tuft=1)
-    rr=.066; tube([(-w-.004,0,0),(-w*.5,0,.003),(0,0,.004),(w*.5,0,.003),(w+.004,0,0)],rr,'tan',o,B@T(0,tk*.52,hc),seg=26,sm=5)
+    rr=.048; tube([(-w-.004,0,0),(-w*.5,0,.003),(0,0,.004),(w*.5,0,.003),(w+.004,0,0)],rr,'tan',o,B@T(0,tk*.52,hc),seg=26,sm=5)
     for s in(-1,1):
         tube([(s*(w-.006),.012,lg+.01),(s*(w-.006),.012,hc)],.0085,'tan',o,B,seg=8,ink=0)
         for t in np.linspace(.03,.97,26): ball(.0068,'brass',o,B@T(s*(w-.030),-.0005,lg+.02+(hc-lg-.05)*t),seg=9,rows=6,ink=0,dens=.7)
@@ -150,13 +157,13 @@ def chair():
         P=np.stack([np.stack([X+s*(Pr[:,0]+.006*np.sin((q-y0)*62)*np.clip((ha-ar-Pr[:,1])/.15,0,1)),np.full(len(Pr),q)+.012*np.sin(Pr[:,1]*14+3),Pr[:,1]],-1) for q in yy],1); g=grid(P,'cloth',n,M,out=('c',(X,(y0+y1)/2,ha-ar-.05)),ink=1); g2=dict(g); g2['P']=g['P']-g['N']*.004; g2['N']=-g['N']; g2['dens']=.5; C.append(g2)
         for j in range(len(yy)-1) if fr else []:
             b=P[-1,j]*.5+P[-1,j+1]*.5; k=.055+.02*rng.random(); tube([b+[0,0,.004],b+[s*.003,.002,-k*.5],b+[s*.004,rng.normal(0,.004),-k]],[.0042,.0036,.0018],'cloth',n,M,seg=6,sm=2,ink=0)
-    throw(1,dp*.38,dp*.80,.05,.30,True); throw(-1,dp*.62,dp*.93,.05,.10,False)
+    throw(1,dp*.38,dp*.80,.05,.36,True); throw(-1,dp*.62,dp*.93,.05,.10,False)
     return M
 # ---------- 地球仪 ----------
 def globe():
     o='globe'; p=U(810,1433,0); M=T(p[0],p[1],0); s=1/pxm([p[0],p[1],.6]); A=about(p); sy=[T(p[0],p[1],0,rz=180)@T(-p[0],-p[1],0),mir(p,0)]; OBJ[o]=dict(sym=sy); p0=U(PX,1433,0); s=1/pxm([p0[0],p0[1],.6]); hr=hz(p0,1313); OF['globe']=OF['ball']=(np.array([p[0]-p0[0],p[1]-p0[1],0.]),np.array([810.-PX,0])); R=65*s; e=1.16; cz=hr+.09; E_=np.diag([1.,1,e,1]); Ri,Ro=66.5*s,81*s; print('地球仪 半径',round(R,2),'环高',round(hr,2)); WG['ball']=(745.5,1229,874.5,1392)
     OBJ['ball']=dict(sym=[mir(p,0),T(p[0],p[1],0,rz=180)@T(-p[0],-p[1],0),mir(p,90)]); fz=T(0,0,cz)@np.diag([1.,1,-1,1])@T(0,0,-cz); OBJ['ball']['sym']+=[fz]+[fz@m for m in OBJ['ball']['sym']]; ball(R,'sea','ball',M@T(0,0,cz)@E_,seg=80,rows=44,dens=1.3,ink=0,wg='ball')
-    t=.034; lathe([(Ri,hr-t),(Ri,hr+.0),(Ri+.004,hr+.004),(Ro-.010,hr+.004),(Ro-.002,hr),(Ro,hr-.008),(Ro-.008,hr-t*.55),(Ro-.004,hr-t*.8),(Ro-.014,hr-t),(Ri,hr-t)],'wood',o,M,seg=84,sm=1,sym=A)
+    t=.034; lathe([(Ri,hr-t),(Ri,hr+.0),(Ri+.004,hr+.004),(Ro-.010,hr+.004),(Ro-.002,hr),(Ro,hr-.008),(Ro-.008,hr-t*.55),(Ro-.004,hr-t*.8),(Ro-.014,hr-t),(Ri,hr-t)],'wood',o,M,seg=84,sm=1,sym=A,db=-.3)
     # 经圈：立着的环，朝镜头这一面看得到它的宽边
     a=np.radians(np.linspace(0,360,97)); r0,r1=R+.012,R+.052; w=.014; prof=[(r0,-w),(r1,-w),(r1,w),(r0,w),(r0,-w)]
     for (ra,ya),(rb,yb) in zip(prof[:-1],prof[1:]):
@@ -165,7 +172,7 @@ def globe():
     rb=46.5/pxm(p); zb=.13; q=cz-r1*e
     lathe([(.0,zb+.03),(rb*.18,zb+.028),(rb*.30,zb+.012),(rb*.34,zb+.016),(rb*.52,zb+.004),(rb*.56,zb+.008),(rb*.74,zb-.006),(rb*.78,zb-.002),(rb*.95,zb-.008),(rb,zb-.018),(rb*.985,zb-.034),(rb*.9,zb-.040),(0,zb-.040)],'wood',o,M,seg=60,sm=2,sym=A)
     lathe([(.030,q+.01),(.040,q-.012),(.022,q-.03),(.020,(q+zb)/2+.04),(.034,(q+zb)/2),(.022,(q+zb)/2-.05),(.030,zb+.07),(.050,zb+.045),(.058,zb+.026)],'wood',o,M,seg=24,sm=3,sym=A); lathe([(.05,zb-.036),(.055,zb-.055),(.03,zb-.08),(0,zb-.085)],'wood',o,M,seg=20,sm=2)
-    m_=xf(M,np.array([[-Ro,0,hr],[Ro,0,hr],[0,-Ro,hr],[0,0,cz+r1*e],[0,0,cz+r1*e+.115],[0,-(Ri+Ro)/2,0],[-(Ri+Ro)/2,0,0],[(Ri+Ro)/2,0,0]])); d_=np.array([[730,1313],[890,1313],[810,1368],[810,1218],[810,1210],[810,1486],[741,1437],[881,1437]]); e_=P2(m_-OF['globe'][0])+OF['globe'][1]; print('地球仪误差',(e_-d_).round(1).tolist())
+    m_=xf(M,np.array([[-Ro,0,hr],[Ro,0,hr],[0,-Ro,hr],[0,0,cz+r1*e],[0,0,cz+r1*e+.115],[0,-(Ri+Ro)/2,0],[-(Ri+Ro)/2,0,0],[(Ri+Ro)/2,0,0]])); d_=np.array([[730,1313],[890,1313],[810,1368],[810,1218],[810,1210],[810,1486],[741,1437],[881,1437]]); AF['globe']=Warp(I,m_,d_,lambda P:P2(P-OF['globe'][0])+OF['globe'][1])
     rl=(Ri+Ro)/2; H_=hr-t
     for k in range(4):
         N=M@T(rz=-90+90*k)@T(rl,0,0); pp=xf(N,np.zeros(3)); lathe([(.021,H_+.004),(.026,H_-.012),(.014,H_-.03),(.018,H_-.06),(.021,H_-.11),(.013,H_-.16),(.016,H_*.62),(.022,H_*.55),(.024,H_*.52),(.014,H_*.47),(.017,H_*.36),(.013,H_*.24),(.022,.13),(.026,.105),(.016,.08),(.021,.05),(.015,.015),(0,.0)],'wood',o,N,seg=18,sm=3,raw=1); tube([(0,0,zb-.026),(-(rl-rb)*.55,0,zb-.030),(-(rl-rb)-.03,0,zb-.026)],[.012,.010,.013],'wood',o,N,seg=10)
