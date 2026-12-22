@@ -564,7 +564,7 @@ Pop III 恒星的生命目的只有两个核心功能：启动宇宙第一轮核
 <button class="back-btn" onclick="window.location.href='./index.html'">← 返回研究室</button>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="./three.min.js"></script>
 <script>
 // ============ CSS 静态星空（补充背景密度）============
 !function(){
@@ -742,7 +742,13 @@ window.addEventListener('resize', () => {
     window._cosmos.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 });
-window._cosmos = new CosmicFusion();
+// 3D 动画只是装饰：加载失败或设备不支持 WebGL 时，正文仍要能正常阅读
+try {
+  window._cosmos = new CosmicFusion();
+} catch (err) {
+  console.warn('3D 动画不可用，仅显示正文', err);
+  document.getElementById('singularity-dot').classList.add('burst');
+}
 
 // ============ 滚动揭示 + 进度条 ============
 function reveal() {

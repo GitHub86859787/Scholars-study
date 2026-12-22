@@ -1,26 +1,130 @@
-// Chronicle Map — Service Worker
-// Strategy: network-first for HTML/JSON so updates show immediately when online;
-// falls back to cache when offline (e.g. on a plane). Images are cache-first
-// since map art never changes.
+// Scholar's Study — Service Worker
+// 策略：全部网络优先，联网时总是拿到最新内容；断网时使用缓存。
+// 新增页面或图片后，把文件名加进 PRECACHE_URLS，并把 CACHE_VERSION 的数字加一。
 
-const CACHE_VERSION = 'chronicle-v1';
+const CACHE_PREFIX = 'scholars-study-';
+const CACHE_VERSION = CACHE_PREFIX + 'v1';
 const PRECACHE_URLS = [
   './',
+  'index.html',
+  'cosmos.html',
+  'life.html',
   'history.html',
   'manifest.json',
+  'three.min.js',
   'us.json',
   'es.json',
   'pt.json',
   'ir.json',
   'glossary.json',
-  'images/map_prehistoric.png',
-  'images/map_3000bce.png',
-  'images/map_500bce.png',
-  'images/map_200ce.png',
+  'G_arch.png',
+  'G_bg.png',
+  'G_bottle_bottom.png',
+  'G_bottle_middle.png',
+  'G_bottle_top.png',
+  'G_cave_painting.png',
+  'G_copper_coin.png',
+  'G_corner_cabinet.png',
+  'G_crown.png',
+  'G_diorama_agriculture.png',
+  'G_diorama_cambrian.png',
+  'G_diorama_dinosaur.png',
+  'G_diorama_oxygen.png',
+  'G_double_cabinet.png',
+  'G_flag.png',
+  'G_flying_machine.png',
+  'G_gold_coin.png',
+  'G_knife_coin.png',
+  'G_left_lamp.png',
+  'G_long_display.png',
+  'G_microscope.png',
+  'G_mona_lisa.png',
+  'G_paper_money.png',
+  'G_shell.png',
+  'G_telescope.png',
+  'G_test_tube_shelf.png',
+  'G_thinker.png',
+  'G_top_lights.png',
+  'G_warfare.png',
+  'G_work_table.png',
+  'L_bg.png',
+  'L_bookshelf.png',
+  'L_celestial.png',
+  'L_chair.png',
+  'L_chandelier.png',
+  'L_desk.png',
+  'L_papers.png',
+  'L_philosophy_book.png',
+  'L_psychology_book.png',
+  'L_sociology_book.png',
+  'L_wall_civilization.png',
+  'L_wall_cosmos.png',
+  'L_wall_earth.png',
+  'L_wall_elements.png',
+  'L_wall_evolution.png',
+  'L_wall_human.png',
+  'L_world_map.png',
+  'board_map_0.png',
+  'board_wall_0.png',
+  'board_wall_1.png',
+  'board_wall_10.png',
+  'board_wall_2.png',
+  'board_wall_3.png',
+  'board_wall_4.png',
+  'board_wall_5.png',
+  'board_wall_6.png',
+  'board_wall_7.png',
+  'board_wall_8.png',
+  'board_wall_9.png',
+  'detail_board_civilization.png',
+  'detail_board_cosmos.png',
+  'detail_board_earth.png',
+  'detail_board_elements.png',
+  'detail_board_human.png',
+  'detail_board_life.png',
+  'detail_board_planet.png',
+  'detail_board_planet_detail.png',
+  'detail_board_stars.png',
+  'detail_board_world_map.png',
+  'detail_bottles.png',
+  'detail_cave_painting.png',
+  'detail_celestial.png',
+  'detail_copper_coin.png',
+  'detail_country_iran.png',
+  'detail_country_portugal.png',
+  'detail_country_spain.png',
+  'detail_country_us.png',
+  'detail_crown.png',
+  'detail_diorama_agriculture.png',
+  'detail_diorama_cambrian.png',
+  'detail_diorama_dinosaur.png',
+  'detail_diorama_oxygen.png',
+  'detail_flag.png',
+  'detail_flying_machine.png',
+  'detail_gold_coin.png',
+  'detail_knife_coin.png',
+  'detail_microscope.png',
+  'detail_mona_lisa.png',
+  'detail_paper_money.png',
+  'detail_philosophy.png',
+  'detail_psychology.png',
+  'detail_shell.png',
+  'detail_sociology.png',
+  'detail_telescope.png',
+  'detail_thinker.png',
+  'detail_warfare.png',
+  'icon-192.png',
+  'icon-512.png',
+  'variant_flag_0.png',
+  'variant_flag_1.png',
   'images/map_1000ce.png',
   'images/map_1400ce.png',
   'images/map_1800ce.png',
-  'images/map_modern.png'
+  'images/map_200ce.png',
+  'images/map_3000bce.png',
+  'images/map_500bce.png',
+  'images/map_modern.png',
+  'images/map_prehistoric.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -38,15 +142,27 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  // 同一域名下的其他 app 共用缓存空间，所以只清理研究室自己的旧缓存
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_VERSION)
+          .map((k) => caches.delete(k))
       )
     )
   );
+  event.waitUntil(removeLegacyEntries());
   self.clients.claim();
 });
+
+// 旧版缓存叫 chronicle-v1，别的 app 也可能在用这个名字，所以只删属于研究室网址的条目
+async function removeLegacyEntries() {
+  if (!(await caches.has('chronicle-v1'))) return;
+  const old = await caches.open('chronicle-v1');
+  const mine = (await old.keys()).filter((r) => r.url.startsWith(self.registration.scope));
+  await Promise.all(mine.map((r) => old.delete(r)));
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -57,17 +173,19 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((networkRes) => {
-        // Got a fresh copy — update the cache for offline use later
-        const clone = networkRes.clone();
-        caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone));
+        // Got a fresh copy — update the cache for offline use later (never cache error pages)
+        if (networkRes.status === 200) {
+          const clone = networkRes.clone();
+          event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone)));
+        }
         return networkRes;
       })
       .catch(() => {
         // Offline or request failed — serve from cache
-        return caches.match(req).then((cached) => {
+        return caches.match(req, { cacheName: CACHE_VERSION }).then((cached) => {
           if (cached) return cached;
           // Last resort for navigations: serve the app shell
-          if (req.mode === 'navigate') return caches.match('history.html');
+          if (req.mode === 'navigate') return caches.match('index.html', { cacheName: CACHE_VERSION });
           return new Response('', { status: 504, statusText: 'Offline' });
         });
       })

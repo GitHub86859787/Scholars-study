@@ -1663,6 +1663,7 @@ function init() {
     posY = Math.max(-maxY, Math.min(maxY, posY));
   }
   function applyTransform() {
+    if(!container) return; // init() 会在 setup() 之前调用 setEra，此时还没有容器
     container.style.transform = 'translate('+posX+'px,'+posY+'px) scale('+scale+')';
   }
 
