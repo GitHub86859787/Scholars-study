@@ -1,0 +1,20 @@
+# 图上国名的手工微调位置
+AT={'3000bce':{'aegean':(13,40.6)},
+'500bce':{'carthage':(3,30.3),'yan':(122.5,42.8),'qi':(126.5,37.2),'wu':(127,32.4),'yue':(127,28),'persia':(56,33.5)},
+'200ce':{'kushan':(74.5,32.3),'parthia':(53,32.8),'nubia':(18,17),'arabia':(48.5,22)},
+'1000ce':{'abbasid':(48,33),'ghaznavid':(66,30.8)},
+'1400ce':{'marinid':(-20,31),'castile':(-17,38.3),'oirat':(109,47.6),'chagatai':(80,43.2),'timurid':(56,35),'delhi':(77,27.6),'ming':(112,31)},
+'1800ce':{'morocco':(-21,29.5),'spain_1800':(-17,37.6),'ottoman_1800':(33,40.6),'persia_1800':(53.5,32.7),'siam':(101,15.8),'vietnam_1800':(117,10.5),'spanish_philippines':(133,17.5),'british_india':(88,15.5),'durrani':(67,31.5)}}
+AT['500bce'].update(india=(78.5,22.6),zhou_states=(115.6,34.2),jin=(112,38.2),chu=(113,29.6),persia=(57.5,33.5),qin=(106.3,35.6))
+AT['1000ce'].update(abbasid=(51,30.6),ghaznavid=(66,33))
+AT['1400ce'].update(delhi=(77,25.4),oirat=(112,45.8))
+AT['1800ce'].update(usa=(-88,35.6),ottoman_1800=(37,38.4),austria=(21,46.9),maratha=(77.5,22.2),durrani=(66,31),siam=(101.2,16.4),british_india=(90,13.5))
+AT['modern']=dict(south_korea=(128,35.4))
+AT['200ce'].update(nubia=(25,18.5),arabia=(49,22.5))
+AT['500bce'].update(gaul=(3.5,47.4),qi=(127.5,38.4),wu=(127,33.2),yue=(127,27.8),carthage=(2,30.3))
+AT['1000ce'].update(holy_roman=(10.5,50.4),byzantium=(35.5,38.8))
+AT['1400ce'].update(holy_roman=(10.5,50.4),ottoman=(32,38.6))
+AT['1800ce'].update(british_india=(89,8.6),persia_1800=(52.5,33),durrani=(67.5,30.6))
+AT['500bce'].update(gaul=(1,50.6))
+AT['1000ce'].update(abbasid=(48.5,30.4),ghaznavid=(67.5,34.6))
+AT['1400ce'].update(france=(-11,46.2),holy_roman=(11,50.6),lithuania=(31,53.6))

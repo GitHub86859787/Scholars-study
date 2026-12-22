@@ -33,4 +33,4 @@ h=f'''<!DOCTYPE html><meta charset=utf8><style>@font-face{{font-family:K;src:url
 <svg width={W} height={H}><g class=a opacity=.8>{''.join(arrow(a,b) for a,b in R)}</g>
 <g transform="translate({bx*F},{by*F})" fill=none stroke="#5a3f20" opacity=.85><rect x={-80*F} y={-25*F} width={160*F} height={50*F} fill="#b98f50" fill-opacity=.25 stroke-width=2.4 /><rect x={-76*F} y={-21*F} width={152*F} height={42*F} stroke-width=1.2 /></g>
 {T(bx,by-1,'约2万年前','c. 20,000 years ago',17)}{t}</svg>'''
-open('map2.html','w').write(h)
+if __name__=="__main__": open("map2.html","w").write(h)
