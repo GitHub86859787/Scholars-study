@@ -130,7 +130,6 @@ header > * { pointer-events: auto; }
   align-items: center;
   width: 100%; height: 100%;
   transform-origin: center center;
-  transition: transform 0.1s linear;
   touch-action: none;
 }
 
@@ -148,21 +147,19 @@ header > * { pointer-events: auto; }
   max-width: 100%; max-height: 100%;
   object-fit: contain;
   background: #100e0b;
-  transition: opacity 0.9s cubic-bezier(0.4,0,0.2,1), transform 0.9s cubic-bezier(0.4,0,0.2,1);
-  opacity: 1; transform: scale(1);
+  background-size: 100% 100%;
   display: block;
 }
-#map-image.fade-out { opacity: 0; transform: scale(1.02); }
 
 /* 放大后出现的地名：字号在屏幕上保持不变 */
 #geo-labels { position:absolute; pointer-events:none; --inv:1; }
 .geo-label {
-  position:absolute; white-space:nowrap; opacity:0; transition:opacity 0.3s ease;
+  position:absolute; white-space:nowrap; opacity:0; visibility:hidden; transition:opacity 0.3s ease;
   transform:translate(-50%,-50%) scale(var(--inv));
   font-family:var(--font-body); font-size:11px; font-weight:600; letter-spacing:0.08em; color:#2e1c0c;
   text-shadow:0 0 2px #e6c88f,0 0 2px #e6c88f,0 0 4px #e6c88f,0 0 5px #e6c88f;
 }
-.geo-label.show { opacity:1; }
+.geo-label.show { opacity:1; visibility:visible; }
 .geo-label.e { font-size:12px; font-weight:700; color:#26361a; }
 .geo-label small {
   position:absolute; left:50%; top:100%; transform:translateX(-50%); padding-top:1px;
@@ -483,12 +480,11 @@ header > * { pointer-events: auto; }
 .era-transition {
   position: fixed; inset: 0; z-index: 200;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(10,9,8,0.9);
+  background: radial-gradient(ellipse at center, rgba(10,9,8,0.6) 0%, rgba(10,9,8,0.15) 60%, transparent 100%);
   opacity: 0; pointer-events: none;
   transition: opacity 0.4s ease;
-  backdrop-filter: blur(8px);
 }
-.era-transition.active { opacity: 1; pointer-events: auto; }
+.era-transition.active { opacity: 1; }
 .era-transition-text {
   font-family: var(--font-display);
   font-size: 2.5rem; font-weight: 700;
@@ -2727,21 +2723,28 @@ function init() {
     if(scale<=1.05) { scale=1; posX=0; posY=0; applyTransform(); }
   }
   function clampPos() {
-    var rect = container.parentElement.getBoundingClientRect();
-    var maxX = rect.width*(scale-1)/2;
-    var maxY = rect.height*(scale-1)/2;
+    // 按地图本身的大小算，不能把地图拖出屏幕露出黑底
+    var stage = container.parentElement, img = document.getElementById('map-image');
+    var maxX = Math.max(0, (img.offsetWidth*scale - stage.clientWidth)/2);
+    var maxY = Math.max(0, (img.offsetHeight*scale - stage.clientHeight)/2);
     posX = Math.max(-maxX, Math.min(maxX, posX));
     posY = Math.max(-maxY, Math.min(maxY, posY));
   }
+  var frame = 0, drawnScale = 0;
   function applyTransform() {
-    if(!container) return; // init() 会在 setup() 之前调用 setEra，此时还没有容器
-    container.style.transform = 'translate('+posX+'px,'+posY+'px) scale('+scale+')';
-    updateMapDetail(scale);
+    if(!container || frame) return; // init() 会在 setup() 之前调用 setEra，此时还没有容器
+    frame = requestAnimationFrame(function() { // 每帧最多画一次；只拖动时不必重算文字
+      frame = 0;
+      container.style.transform = 'translate('+posX+'px,'+posY+'px) scale('+scale+')';
+      if(scale !== drawnScale) { drawnScale = scale; updateMapDetail(scale); }
+    });
   }
+  // 转屏或改变窗口大小后，重新收回到边界内
+  window.addEventListener('resize', function() { if(container) { clampPos(); drawnScale = 0; applyTransform(); } });
 
   // Reset when era changes
   var _origSetEra = setEra;
-  setEra = function(id) { scale=1; posX=0; posY=0; _origSetEra(id); applyTransform(); };
+  setEra = function(id) { scale=1; posX=0; posY=0; _origSetEra(id); drawnScale=0; applyTransform(); };
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',setup);
   else setup();
@@ -2772,6 +2775,25 @@ function syncOverlay() {
 }
 
 // 放大时：换上高清图，并按倍数显示地名
+// 新图完全准备好才换上，换的瞬间用旧图垫底，不会闪黑
+let _wantSrc = null, _shownSrc = null;
+async function showMapImage(src) {
+  if (_wantSrc === src) return;
+  _wantSrc = src;
+  const pre = new Image();
+  pre.src = src;
+  try { await pre.decode(); } catch (e) {}
+  if (_wantSrc !== src) return; // 期间又换了别的图
+  if (!pre.naturalWidth) { _wantSrc = _shownSrc; showToast('地图没有加载出来，请检查网络后再试', 2500); return; }
+  const img = document.getElementById('map-image');
+  img.style.backgroundImage = `url("${img.getAttribute('src')}")`;
+  img.src = src;
+  _shownSrc = src;
+  setTimeout(() => { if (_shownSrc === src) img.style.backgroundImage = ''; }, 600); // 垫底的旧图用完就放掉，省内存
+  syncOverlay();
+  applyMapDetail();
+}
+
 let _mapScale = 1;
 function applyMapDetail() { updateMapDetail(_mapScale); }
 function updateMapDetail(scale) {
@@ -2789,16 +2811,12 @@ function updateMapDetail(scale) {
     // 国名（S）先跟着地图一起变大，到 14px 为止；细节图没加载好时，图上本来就印着国名，不重复显示
     const big = el.dataset.s;
     if (big) el.style.setProperty('--k', Math.min(1, big * mapW / 1448 * scale / 14));
-    el.classList.toggle('show', scale >= +el.dataset.z && (!big || !!detail.ready));
+    el.classList.toggle('show', scale >= +el.dataset.z && (!big || _shownSrc === detail.src));
     el.classList.toggle('note', !!el.dataset.nz && scale >= +el.dataset.nz);
   });
 
   // 完全缩回时换回普通图（细节图缩小后符号太密）
-  const img = document.getElementById('map-image');
-  if (detail && detail.ready) {
-    const want = scale < 1.2 ? eras.find(e => e.id === currentEraId).src : detail.src;
-    if (!img.classList.contains('fade-out') && img.getAttribute('src') !== want) img.src = want;
-  }
+  if (detail && detail.ready) showMapImage(scale < 1.2 ? eras.find(e => e.id === currentEraId).src : detail.src);
   if (!detail || scale < 1.4 || detail.loading) return;
   detail.loading = true;
   const era = currentEraId;
@@ -2843,15 +2861,8 @@ function setEra(eraId) {
     setTimeout(() => trans.classList.remove('active'), 800);
   }
 
-  // Fade map
-  const img = document.getElementById('map-image');
-  img.classList.add('fade-out');
-  setTimeout(() => {
-    if (currentEraId !== eraId) return; // 快速切换年代时，忽略过期的请求
-    img.src = era.src;
-    img.onload = () => { img.classList.remove('fade-out'); syncOverlay(); };
-    if (img.complete) img.classList.remove('fade-out');
-  }, 450);
+  // 换地图：旧图留在屏幕上，直到新图准备好
+  showMapImage(era.src);
 
   renderHotspots(eraId);
 

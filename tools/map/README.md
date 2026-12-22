@@ -35,7 +35,7 @@
 
 原则：只画、只写那个时期真正有的东西。
 
-顺序：`paint_now.py`（今日海岸线底图与山峰）→ `paint_era.py`（植被、农田、湖泊河道、疆界）→ `page_era.py`（文字排版与热点）→ `shot_era.js`（出图）→ `inject.py`（写入 history.html）→ `test_eras.js`（逐个区域测试）。
+顺序：`paint_now.py`（今日海岸线底图与山峰）→ `paint_era.py`（植被、农田、湖泊河道、疆界）→ `page_era.py`（文字排版与热点）→ `shot_era.js`（出图）→ `inject.py`（写入 history.html）→ `fix_pan.py`（拖动边界、换图不闪黑；必须接在 inject 之后）→ `test_eras.js`（逐个区域测试）、`test_pan.js`（拖动测试）。
 
 - 政权、城市、说明：`eras_a.py`、`eras_b.py`；文化圈与商路：`layers.py`；现代国家：`modern.py`；国名位置微调：`at.py`。
 - 历史疆界是手工近似，不是测绘数据。海岸线用今天的，未还原古代海岸变化。
