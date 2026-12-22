@@ -80,7 +80,7 @@ c=mix(c,C('86783f'),wet*.8); c=mix(c,C('d0a05a'),dry*.9); c=mix(c,C('ad9152'),np
 c=mix(c,C('c69a62'),np.clip((Es-1300)/2500,0,1)*.85); c=mix(c,C('dcbd86'),np.clip((Es-3600)/1500,0,1)*.7)
 icef=G(ice.astype(np.float32),1.4); c=mix(c,C('e2c68f'),icef*.96)
 gx=cv2.Sobel(E,cv2.CV_32F,1,0,ksize=3)/8; gy=cv2.Sobel(E,cv2.CV_32F,0,1,ksize=3)/8
-sh=np.clip((gx+gy)/260,-1,1)*(1-icef); 
+sh=np.clip((gx+gy)/260,-1,1)*(1-icef); cbase=c.copy()
 c=c*(1+sh[...,None]*.20)
 di=nd.distance_transform_edt(ice); c*=1-(np.exp(-di/(7*F))*.17*ice)[...,None]
 c*=1-(np.exp(-dl/(5*F))*.17)[...,None]
@@ -98,6 +98,12 @@ pk.sort(); print('peaks',len(pk))
 pilu=[]
 from PIL import ImageDraw
 L=Image.fromarray(np.zeros((H*SS,W*SS,4),np.uint8),'RGBA'); D=ImageDraw.Draw(L)
+class Rec:                       # 记录每一笔，供高清版原样重放
+    ops=[]
+    def __init__(s,d): s.d=d
+    def polygon(s,p,fill): s.ops.append(('p',p,fill,0)); s.d.polygon(p,fill=fill)
+    def line(s,p,fill,width): s.ops.append(('l',p,fill,width)); s.d.line(p,fill=fill,width=width)
+D=Rec(D)
 def jit(p,q,n,a):
     t=np.linspace(0,1,n+1); q_=[(p[0]+(q[0]-p[0])*u+(rng.normal(0,a) if 0<u<1 else 0),p[1]+(q[1]-p[1])*u+(rng.normal(0,a*.7) if 0<u<1 else 0)+math.sin(u*math.pi)*a*1.3) for u in t]; return q_
 for y,x,h_,s in pk:
@@ -123,3 +129,7 @@ shelf=nd.binary_dilation(land&(E<=0)&~ice,iterations=3)&~ant&(dl>3*F)&~casp
 im=mix(im,C('5a4222'),np.clip(g*3.4-.15,0,1)*.6*shelf*dash*sharp)
 Image.fromarray((np.clip(im,0,1)*255).astype(np.uint8)).save('p_base.png')
 np.savez_compressed('masks2.npz',land=land,ice=ice,LO=LO.astype(np.float32),LA=LA.astype(np.float32))
+
+import pickle
+pickle.dump(Rec.ops,open('ops.pkl','wb'))
+np.savez('low.npz',paper=paper,cbase=cbase,lum=lum.astype(np.float32),tex=tex.astype(np.float32),n1=n1.astype(np.float32),sice=G(np.where(ice,di,-nd.distance_transform_edt(~ice)),1).astype(np.float32),edgeA=edgeA,ant=ant)

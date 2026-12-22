@@ -20,3 +20,12 @@
   1. 准备好 `tiles/`，字体另需 `KaiB.ttf`（LXGW WenKai TC Bold）和 `EBG.ttf`（EB Garamond）
   2. 取出最初的原图当纸张底：`git show cdbc807:images/map_prehistoric.png > orig.jpg`
   3. `python paint.py && python page2.py && node shot2.js`，输出 `map2.png`；`python hs2.py` 输出点击区域
+
+## 放大用的高清细节图（`images/map_prehistoric_detail.jpg`）
+
+1. 高程换成第 5 级：`terrarium/5/{x}/{y}.png`（0–31）存为 `tiles5/{x}_{y}.png`；河湖用 Natural Earth 的 `ne_50m_rivers_lake_centerlines`、`ne_50m_lakes`（geojson）存为 `ne/*.json`
+2. 先跑完 `paint.py` 和 `page2.py`，再 `python paint_hi.py`
+3. `sed 's#src=p_base.png style="#src=p_hi.png width=2172 height=1629 style="#' map2.html > map3.html && node shot3.js`
+4. `python labels.py` 输出放大后显示的地名 `labels.json`，对应 `history.html` 里的 `eraDetail`
+
+河流、湖泊是今天的位置，冰盖下的不画。
