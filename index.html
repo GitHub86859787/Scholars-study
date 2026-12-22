@@ -141,6 +141,17 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 #loadingScreen .lt-bar { width:160px; height:1px; background:rgba(212,184,122,0.15); overflow:hidden; }
 #loadingFill { width:0%; height:100%; background:rgba(212,184,122,0.85); transition:width 0.3s ease; }
 #loadingScreen .lt-progress { font-size:10px; letter-spacing:3px; opacity:0.35; margin-top:14px; font-variant-numeric:tabular-nums; }
+
+/* ============= 立体房间 ============= */
+#room3d { position:absolute; inset:0; width:100%; height:100%; display:none; z-index:20; outline:none; }
+body.in3d #room3d { display:block; }
+body.in3d .room { visibility:hidden; pointer-events:none; }
+body.in3d .room .hotspot { pointer-events:none; }
+.edge-btn { position:absolute; z-index:105; top:46%; background:rgba(20,14,8,0.55); border:1px solid rgba(212,184,122,0.35); color:#d4b87a; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:13px; letter-spacing:3px; writing-mode:vertical-rl; padding:16px 8px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .4s; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
+.edge-btn.show { opacity:.92; pointer-events:auto; }
+#toGallery { right:0; border-right:none; border-radius:10px 0 0 10px; }
+#toStudy { left:0; border-left:none; border-radius:0 10px 10px 0; }
+#modeBtn { position:absolute; z-index:105; right:14px; top:max(20px,env(safe-area-inset-top)); background:rgba(20,14,8,0.6); border:1px solid rgba(212,184,122,0.3); color:#b89c66; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:12px; padding:8px 12px; border-radius:16px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -154,23 +165,23 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 
 <!-- ===== STUDY ===== -->
 <div class="room" id="study">
-  <div class="layer" id="L_bg"><img src="./L_bg.png"></div>
-  <div class="layer" id="L_papers"><img src="./L_papers.png"></div>
-  <div class="layer" id="L_wall_cosmos"><img src="./L_wall_cosmos.png"></div>
-  <div class="layer" id="L_wall_elements"><img src="./L_wall_elements.png"></div>
-  <div class="layer" id="L_wall_earth"><img src="./L_wall_earth.png"></div>
-  <div class="layer" id="L_wall_evolution"><img src="./L_wall_evolution.png"></div>
-  <div class="layer" id="L_wall_human"><img src="./L_wall_human.png"></div>
-  <div class="layer" id="L_wall_civilization"><img src="./L_wall_civilization.png"></div>
-  <div class="layer" id="L_bookshelf"><img src="./L_bookshelf.png"></div>
-  <div class="layer" id="L_psychology_book"><img src="./L_psychology_book.png"></div>
-  <div class="layer" id="L_sociology_book"><img src="./L_sociology_book.png"></div>
-  <div class="layer" id="L_philosophy_book"><img src="./L_philosophy_book.png"></div>
-  <div class="layer" id="L_chair"><img src="./L_chair.png"></div>
-  <div class="layer" id="L_celestial"><img src="./L_celestial.png"></div>
-  <div class="layer" id="L_desk"><img src="./L_desk.png"></div>
-  <div class="layer" id="L_world_map"><img src="./L_world_map.png"></div>
-  <div class="layer" id="L_chandelier"><img src="./L_chandelier.png"></div>
+  <div class="layer" id="L_bg"><img data-src="./L_bg.png"></div>
+  <div class="layer" id="L_papers"><img data-src="./L_papers.png"></div>
+  <div class="layer" id="L_wall_cosmos"><img data-src="./L_wall_cosmos.png"></div>
+  <div class="layer" id="L_wall_elements"><img data-src="./L_wall_elements.png"></div>
+  <div class="layer" id="L_wall_earth"><img data-src="./L_wall_earth.png"></div>
+  <div class="layer" id="L_wall_evolution"><img data-src="./L_wall_evolution.png"></div>
+  <div class="layer" id="L_wall_human"><img data-src="./L_wall_human.png"></div>
+  <div class="layer" id="L_wall_civilization"><img data-src="./L_wall_civilization.png"></div>
+  <div class="layer" id="L_bookshelf"><img data-src="./L_bookshelf.png"></div>
+  <div class="layer" id="L_psychology_book"><img data-src="./L_psychology_book.png"></div>
+  <div class="layer" id="L_sociology_book"><img data-src="./L_sociology_book.png"></div>
+  <div class="layer" id="L_philosophy_book"><img data-src="./L_philosophy_book.png"></div>
+  <div class="layer" id="L_chair"><img data-src="./L_chair.png"></div>
+  <div class="layer" id="L_celestial"><img data-src="./L_celestial.png"></div>
+  <div class="layer" id="L_desk"><img data-src="./L_desk.png"></div>
+  <div class="layer" id="L_world_map"><img data-src="./L_world_map.png"></div>
+  <div class="layer" id="L_chandelier"><img data-src="./L_chandelier.png"></div>
 
   <!-- Approach: anywhere in the room (lower z, items override) -->
   <div class="hotspot" data-type="zone" data-zone="upper" style="left:0%;top:0%;width:90%;height:55%"></div>
@@ -192,40 +203,40 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 
 <!-- ===== GALLERY ===== -->
 <div class="room hidden" id="gallery">
-  <div class="layer" id="G_bg"><img src="./G_bg.png"></div>
-  <div class="layer" id="G_arch"><img src="./G_arch.png"></div>
-  <div class="layer" id="G_top_lights"><img src="./G_top_lights.png"></div>
-  <div class="layer" id="G_left_lamp"><img src="./G_left_lamp.png"></div>
-  <div class="layer" id="G_mona_lisa"><img src="./G_mona_lisa.png"></div>
-  <div class="layer" id="G_cave_painting"><img src="./G_cave_painting.png"></div>
-  <div class="layer" id="G_flag"><img id="img_flag" src="./G_flag.png"></div>
+  <div class="layer" id="G_bg"><img data-src="./G_bg.png"></div>
+  <div class="layer" id="G_arch"><img data-src="./G_arch.png"></div>
+  <div class="layer" id="G_top_lights"><img data-src="./G_top_lights.png"></div>
+  <div class="layer" id="G_left_lamp"><img data-src="./G_left_lamp.png"></div>
+  <div class="layer" id="G_mona_lisa"><img data-src="./G_mona_lisa.png"></div>
+  <div class="layer" id="G_cave_painting"><img data-src="./G_cave_painting.png"></div>
+  <div class="layer" id="G_flag"><img id="img_flag" data-src="./G_flag.png"></div>
   <!-- Furniture (mid-ground) -->
-  <div class="layer" id="G_double_cabinet"><img src="./G_double_cabinet.png"></div>
-  <div class="layer" id="G_corner_cabinet"><img src="./G_corner_cabinet.png"></div>
-  <div class="layer" id="G_work_table"><img src="./G_work_table.png"></div>
-  <div class="layer" id="G_long_display"><img src="./G_long_display.png"></div>
-  <div class="layer" id="G_test_tube_shelf"><img src="./G_test_tube_shelf.png"></div>
+  <div class="layer" id="G_double_cabinet"><img data-src="./G_double_cabinet.png"></div>
+  <div class="layer" id="G_corner_cabinet"><img data-src="./G_corner_cabinet.png"></div>
+  <div class="layer" id="G_work_table"><img data-src="./G_work_table.png"></div>
+  <div class="layer" id="G_long_display"><img data-src="./G_long_display.png"></div>
+  <div class="layer" id="G_test_tube_shelf"><img data-src="./G_test_tube_shelf.png"></div>
   <!-- In-furniture items -->
-  <div class="layer" id="G_warfare"><img src="./G_warfare.png"></div>
-  <div class="layer" id="G_shell"><img src="./G_shell.png"></div>
-  <div class="layer" id="G_knife_coin"><img src="./G_knife_coin.png"></div>
-  <div class="layer" id="G_copper_coin"><img src="./G_copper_coin.png"></div>
-  <div class="layer" id="G_gold_coin"><img src="./G_gold_coin.png"></div>
-  <div class="layer" id="G_paper_money"><img src="./G_paper_money.png"></div>
-  <div class="layer" id="G_bottle_top"><img id="img_bottle_top" src="./G_bottle_top.png"></div>
-  <div class="layer" id="G_bottle_middle"><img id="img_bottle_middle" src="./G_bottle_middle.png"></div>
-  <div class="layer" id="G_bottle_bottom"><img id="img_bottle_bottom" src="./G_bottle_bottom.png"></div>
+  <div class="layer" id="G_warfare"><img data-src="./G_warfare.png"></div>
+  <div class="layer" id="G_shell"><img data-src="./G_shell.png"></div>
+  <div class="layer" id="G_knife_coin"><img data-src="./G_knife_coin.png"></div>
+  <div class="layer" id="G_copper_coin"><img data-src="./G_copper_coin.png"></div>
+  <div class="layer" id="G_gold_coin"><img data-src="./G_gold_coin.png"></div>
+  <div class="layer" id="G_paper_money"><img data-src="./G_paper_money.png"></div>
+  <div class="layer" id="G_bottle_top"><img id="img_bottle_top" data-src="./G_bottle_top.png"></div>
+  <div class="layer" id="G_bottle_middle"><img id="img_bottle_middle" data-src="./G_bottle_middle.png"></div>
+  <div class="layer" id="G_bottle_bottom"><img id="img_bottle_bottom" data-src="./G_bottle_bottom.png"></div>
   <!-- Foreground items on furniture surfaces -->
-  <div class="layer" id="G_microscope"><img src="./G_microscope.png"></div>
-  <div class="layer" id="G_diorama_oxygen"><img src="./G_diorama_oxygen.png"></div>
-  <div class="layer" id="G_diorama_cambrian"><img src="./G_diorama_cambrian.png"></div>
-  <div class="layer" id="G_diorama_dinosaur"><img src="./G_diorama_dinosaur.png"></div>
-  <div class="layer" id="G_diorama_agriculture"><img src="./G_diorama_agriculture.png"></div>
-  <div class="layer" id="G_crown"><img src="./G_crown.png"></div>
-  <div class="layer" id="G_telescope"><img src="./G_telescope.png"></div>
-  <div class="layer" id="G_thinker"><img src="./G_thinker.png"></div>
+  <div class="layer" id="G_microscope"><img data-src="./G_microscope.png"></div>
+  <div class="layer" id="G_diorama_oxygen"><img data-src="./G_diorama_oxygen.png"></div>
+  <div class="layer" id="G_diorama_cambrian"><img data-src="./G_diorama_cambrian.png"></div>
+  <div class="layer" id="G_diorama_dinosaur"><img data-src="./G_diorama_dinosaur.png"></div>
+  <div class="layer" id="G_diorama_agriculture"><img data-src="./G_diorama_agriculture.png"></div>
+  <div class="layer" id="G_crown"><img data-src="./G_crown.png"></div>
+  <div class="layer" id="G_telescope"><img data-src="./G_telescope.png"></div>
+  <div class="layer" id="G_thinker"><img data-src="./G_thinker.png"></div>
   <!-- Foremost: hanging from ceiling -->
-  <div class="layer" id="G_flying_machine"><img src="./G_flying_machine.png"></div>
+  <div class="layer" id="G_flying_machine"><img data-src="./G_flying_machine.png"></div>
 
   <!-- Approach: anywhere in the room (avoiding the door area on the far left) -->
   <div class="hotspot" data-type="zone" data-zone="left" style="left:8%;top:0%;width:26%;height:100%"></div>
@@ -256,8 +267,8 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
   <div class="hotspot" data-type="item" data-key="cave_painting" style="left:79%;top:16%;width:10%;height:16%"></div>
   <div class="hotspot" data-type="item" data-key="flying_machine" style="left:36%;top:0%;width:34%;height:30%"></div>
   <div class="hotspot" data-type="item" data-key="crown" style="left:93%;top:43%;width:4%;height:9%"></div>
-  <div class="hotspot" data-type="item" data-key="telescope" style="left:96%;top:55%;width:4%;height:14%"></div>
-  <div class="hotspot" data-type="item" data-key="thinker" style="left:93%;top:54%;width:4%;height:11%"></div>
+  <div class="hotspot" data-type="item" data-key="thinker" style="left:96%;top:56%;width:4%;height:13%"></div>
+  <div class="hotspot" data-type="item" data-key="telescope" style="left:92.5%;top:54%;width:3.5%;height:10%"></div>
 </div>
 
 <!-- HUD -->
@@ -267,7 +278,7 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 </div>
 <div id="hint">tap area to walk · tap object for essence</div>
 <div id="walkLabel"></div>
-<button id="backBtn" onclick="walkBack()">← step back</button>
+<button id="backBtn" onclick="stepBack()">← step back</button>
 
 <div id="doorOverlay"></div>
 
@@ -278,6 +289,10 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
   </div>
   <div class="board-content"><div id="boardCanvas"></div></div>
 </div>
+
+<button class="edge-btn" id="toGallery">藏品室</button>
+<button class="edge-btn" id="toStudy">书房</button>
+<button id="modeBtn"></button>
 
 <div id="toast"></div>
 
@@ -291,6 +306,9 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 
 </div>
 
+<script src="three.min.js"></script>
+<script src="room3d_config.js"></script>
+<script src="room3d.js"></script>
 <script>
 // ============================================================
 // DATA
@@ -370,11 +388,11 @@ const objectData = {
     {h:'权力的最直觉符号',s:'王冠 = "我说了算"的物质化。'},
     {h:'从神权到王权到民权',s:'每一步过渡都伴随着血。'}
   ]},
-  telescope:{title:'科学史',img:'./detail_telescope.png',cards:[
+  telescope:{title:'科学史',img:'./detail_thinker.png',cards:[
     {h:'伽利略望向星空',s:'1609年的一刻改变了一切。'},
     {h:'科学 = 自己去看',s:'不是听权威，是亲自观察、测量、检验。'}
   ]},
-  thinker:{title:'哲学史',img:'./detail_thinker.png',cards:[
+  thinker:{title:'哲学史',img:'./detail_telescope.png',cards:[
     {h:'追问本身塑造了人',s:'我是谁？什么是真？什么是善？'},
     {h:'回到你',s:'所有"看穿世界"最后都汇聚到：看见这一切的"我"是谁？'}
   ]},
@@ -554,32 +572,30 @@ function gotoRoom(target) {
   if (target === currentRoom) return;
   const overlay = document.getElementById('doorOverlay');
   overlay.classList.add('show');
-  
-  setTimeout(() => {
+
+  new Promise(ok => setTimeout(ok, 350)).then(async () => {
     roomState[currentRoom] = { mode:'overview', zone:null };
-    
-    if (target === 'gallery') {
-      studyEl.classList.add('hidden');
-      galleryEl.classList.remove('hidden');
-      currentRoom = 'gallery';
-      document.getElementById('hudTitle').textContent = 'The Gallery';
-      document.getElementById('hudSubtitle').textContent = '·  the unfolding world  ·';
+    currentRoom = target;
+    if (in3D()) {
+      try { await enter3D(target); } catch (e) { console.warn(e); usePictures(); }
     } else {
-      galleryEl.classList.add('hidden');
-      studyEl.classList.remove('hidden');
-      currentRoom = 'study';
-      document.getElementById('hudTitle').textContent = "Scholar's Study";
-      document.getElementById('hudSubtitle').textContent = '·  unfolding  ·';
+      document.body.classList.remove('in3d'); loadPictures();
     }
+    const g = target === 'gallery';
+    studyEl.classList.toggle('hidden', g);
+    galleryEl.classList.toggle('hidden', !g);
+    document.getElementById('hudTitle').textContent = g ? 'The Gallery' : "Scholar's Study";
+    document.getElementById('hudSubtitle').textContent = g ? '·  the unfolding world  ·' : '·  unfolding  ·';
     document.getElementById('backBtn').classList.remove('show');
     document.getElementById('hud').classList.remove('hide');
     document.getElementById('hint').classList.remove('hide');
     document.getElementById('walkLabel').classList.remove('show');
-    
+
     pinchScale = 1;
     applyTransform();
+    refreshButtons();
     setTimeout(() => overlay.classList.remove('show'), 100);
-  }, 350);
+  });
 }
 
 // ============================================================
@@ -596,6 +612,7 @@ function getDist(t) {
 }
 
 document.addEventListener('touchstart', (e) => {
+  if (in3D()) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   
@@ -626,6 +643,7 @@ document.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 document.addEventListener('touchmove', (e) => {
+  if (in3D()) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   
@@ -654,6 +672,7 @@ document.addEventListener('touchmove', (e) => {
 }, { passive: false });
 
 document.addEventListener('touchend', (e) => {
+  if (in3D()) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   
@@ -693,8 +712,8 @@ function animatePinchBack() {
 }
 
 document.addEventListener('click', (e) => {
-  if ('ontouchstart' in window) return;
-  if (e.target.closest('.close-btn') || e.target.closest('#backBtn')) return;
+  if (in3D() || 'ontouchstart' in window) return;
+  if (e.target.closest('.close-btn') || e.target.closest('#backBtn') || e.target.closest('.edge-btn') || e.target.closest('#modeBtn')) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   handleTap(e.clientX, e.clientY, e.target);
@@ -781,6 +800,7 @@ function swapVariant(key) {
   const newSrc = list[variantState[key]];
   const img = document.getElementById('img_' + key);
   if (img) img.src = newSrc;
+  if (in3D()) list.forEach((_, i) => Room3D.showLayer('G_flag' + (i ? '_1' : ''), i === variantState[key]));
   showToast('换一个 · variant ' + (variantState[key] + 1));
 }
 
@@ -902,10 +922,12 @@ function openPanel(key) {
     body.appendChild(div);
   });
   document.getElementById('panel').classList.add('open');
+  Room3D.pause(true);
 }
 
 function closePanel() {
   document.getElementById('panel').classList.remove('open');
+  Room3D.pause(false);
 }
 
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -913,41 +935,92 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 applyTransform();
 setTimeout(() => document.getElementById('hint').classList.add('hide'), 5000);
 
-// ============= LOADING SCREEN: 追踪所有layer图片加载进度 =============
-(function() {
-  const layerImgs = document.querySelectorAll('.layer img');
-  const total = layerImgs.length;
-  let loaded = 0;
-  const progressEl = document.getElementById('loadingProgress');
-  const fillEl = document.getElementById('loadingFill');
-  const screenEl = document.getElementById('loadingScreen');
+// ============================================================
+// 立体房间 / 图片版
+// 默认用立体房间；设备不支持、加载失败或用户切换时，用原来的图片版。
+// ============================================================
+const VIEW_KEY = 'study_home_view';
+let mode3D = Room3D.supported() && localStorage.getItem(VIEW_KEY) !== 'picture';
+function in3D() { return mode3D && !!ROOM3D_CONFIG[currentRoom]; }
+const $id = id => document.getElementById(id);
+const LINKS = { celestial:'./cosmos.html', map:'./history.html', microscope:'./life.html', diorama_oxygen:'./life.html', diorama_cambrian:'./life.html', diorama_dinosaur:'./life.html', board_cosmos:'./cosmos.html', board_stars:'./cosmos.html', board_elements:'./cosmos.html' };
 
-  progressEl.textContent = '0 / ' + total;
-
-  function markLoaded(img) {
-    if (img._counted) return;
-    img._counted = true;
-    img.classList.add('loaded');
-    loaded++;
-    progressEl.textContent = loaded + ' / ' + total;
-    fillEl.style.width = (loaded / total * 100) + '%';
-    if (loaded >= total) {
-      // 全部加载完，淡出loading screen
-      setTimeout(() => screenEl.classList.add('hidden'), 400);
-    }
+function openThing(key) {
+  if (LINKS[key]) window.location.href = LINKS[key];
+  else if (objectData[key]) openPanel(key);
+}
+// 立体房间里点到的位置会换算回原图坐标，直接沿用图片版的热区
+const HOT = {}, IMG = { study:[STUDY_W, STUDY_H], gallery:[GALLERY_W, GALLERY_H] };
+for (const room of ['study', 'gallery']) HOT[room] = [...document.querySelectorAll('#' + room + ' .hotspot')].map(h => { const [W, H] = IMG[room], p = k => parseFloat(h.style[k]) / 100; return { type:h.dataset.type, key:h.dataset.key || h.dataset.board, x:p('left') * W, y:p('top') * H, w:p('width') * W, h:p('height') * H }; });
+const gap = (h, x, y) => Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h));
+async function walk3D(view) {
+  const near = !!view;
+  $id('hud').classList.toggle('hide', near); $id('hint').classList.add('hide'); $id('backBtn').classList.toggle('show', near); refreshButtons(near);
+  const label = near && ROOM3D_CONFIG[currentRoom].views[view].label; $id('walkLabel').textContent = label || ''; $id('walkLabel').classList.toggle('show', !!label);
+  await Room3D.goto(view || null);
+}
+function stepBack() { if (in3D()) walk3D(null); else walkBack(); }
+function refreshButtons(near) {
+  const on = in3D() && !near;
+  $id('toGallery').classList.toggle('show', on && currentRoom === 'study'); $id('toStudy').classList.toggle('show', on && currentRoom === 'gallery');
+  $id('modeBtn').style.display = near || !Room3D.supported() ? 'none' : ''; $id('modeBtn').textContent = mode3D ? '图片版' : '立体版';
+}
+function tap3D(room, hit, held) {
+  const cfg = ROOM3D_CONFIG[room], near = Room3D.view !== undefined;
+  if (!hit) { if (near) walk3D(null); return; }
+  const { x, y } = hit, items = HOT[room].filter(h => h.type === 'item'), at = t => HOT[room].find(h => h.type === t && !gap(h, x, y));
+  let key = cfg.layers[hit.layer];
+  if (!key) {
+    // 先看正好点中的（重叠时取较小的一件），没有再看手指边上 22 点以内的
+    const on = items.filter(h => !gap(h, x, y)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+    const by = items.map(h => [gap(h, x, y), h]).filter(q => q[0] < 22 * hit.px && q[1].w * hit.px < 60 * hit.px * hit.px * 3).sort((a, b) => a[0] - b[0])[0];
+    key = on ? on.key : (!at('board') && by) ? by[1].key : null;
   }
+  if (key && held > LONG_PRESS && variants[key]) { swapVariant(key); return; }
+  if (key) { openThing(key); return; }
+  if (at('board') && at('board').key === 'wall') {
+    if (Room3D.view !== 'wall') { walk3D('wall'); return; }
+    const p = Object.keys(cfg.posters).find(k => { const [a, b, c, d] = cfg.posters[k]; return x >= a && x < c && y >= b && y < d; }); if (p) openThing(p); return;
+  }
+  if (at('board')) { openThing('map'); return; }
+  if (at('goto-gallery') && !near) { gotoRoom('gallery'); return; }
+  if (at('goto-study') && !near) { gotoRoom('study'); return; }
+  if (near) { walk3D(null); return; }
+  const z = cfg.zone(x, y); if (z) walk3D(z);
+}
 
-  layerImgs.forEach(img => {
-    if (img.complete && img.naturalWidth > 0) {
-      markLoaded(img);
-    } else {
-      img.addEventListener('load', () => markLoaded(img));
-      img.addEventListener('error', () => markLoaded(img)); // 出错也算，避免卡死
-    }
-  });
+function loadPictures(onTick) {
+  return Promise.all([...document.querySelectorAll('.layer img')].map(img => new Promise(ok => {
+    const done = () => { img.classList.add('loaded'); onTick && onTick(); ok(); };
+    if (!img.dataset.src) return done();
+    img.onload = img.onerror = done; img.src = img.dataset.src; delete img.dataset.src;
+  })));
+}
+let engineReady = false;
+async function enter3D(room, onTick) {
+  if (!engineReady) { Room3D.init($id('app'), { tap: tap3D, tick: () => onTick3D && onTick3D(), fail: usePictures }); engineReady = true; }
+  onTick3D = onTick; await Room3D.show(room); onTick3D = null;
+  document.body.classList.add('in3d');
+}
+let onTick3D = null;
+function usePictures() {
+  mode3D = false; document.body.classList.remove('in3d'); Room3D.pause(true); $id('backBtn').classList.remove('show'); $id('walkLabel').classList.remove('show'); $id('hud').classList.remove('hide');
+  loadPictures(); applyRoomSize(); refreshButtons();
+}
+$id('toGallery').onclick = () => gotoRoom('gallery'); $id('toStudy').onclick = () => gotoRoom('study');
+$id('modeBtn').onclick = () => { localStorage.setItem(VIEW_KEY, mode3D ? 'picture' : '3d'); location.reload(); };
 
-  // 兜底：8秒后无论如何关闭loading screen
-  setTimeout(() => screenEl.classList.add('hidden'), 8000);
+(async function () {
+  const total = mode3D ? ROOM3D_CONFIG.study.files : document.querySelectorAll('.layer img').length; let n = 0;
+  const tick = () => { n = Math.min(total, n + 1); $id('loadingProgress').textContent = n + ' / ' + total; $id('loadingFill').style.width = n / total * 100 + '%'; };
+  $id('loadingProgress').textContent = '0 / ' + total;
+  if (mode3D) {
+    try { $id('hint').textContent = '拖动环视 · 双指放大 · 点物件查看'; await enter3D('study', tick); }
+    catch (e) { console.warn('立体房间没有加载成功，改用图片版', e); showToast('立体房间没加载成功，先用图片版'); usePictures(); }
+  } else { setTimeout(() => $id('loadingScreen').classList.add('hidden'), 8000); await loadPictures(tick); }
+  refreshButtons(); setTimeout(() => $id('loadingScreen').classList.add('hidden'), 300);
+  // 立体版先看书房；藏品室在后台悄悄备好，开门就不用等
+  if (mode3D && ROOM3D_CONFIG.gallery) setTimeout(() => Room3D.load('gallery').catch(() => {}), 2500);
 })();
 
 // ============= Service Worker（保持PWA身份，不缓存）=============
