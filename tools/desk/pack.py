@@ -1,0 +1,4 @@
+import numpy as np,json,base64,cv2
+b=lambda x:base64.b64encode(x).decode(); m=np.load('mesh.npz'); p=m['ps']; lo,hi=p.min(0),p.max(0); im=lambda f,e,q:f'data:image/{e};base64,'+b(cv2.imencode('.'+e,cv2.imread(f,-1),q)[1].tobytes())
+d=dict(scene=json.load(open('scene.json')),lo=lo.tolist(),hi=hi.tolist(),pos=b(np.round((p-lo)/(hi-lo)*65535).astype('<u2').tobytes()),uv=b(np.round(np.clip(m['uv'],0,1)*65535).astype('<u2').tobytes()),idx=b(m['ix'].astype('<u4').tobytes()),atlas=im('atlas.png','webp',[cv2.IMWRITE_WEBP_QUALITY,90]),rug=im('rug.png','webp',[cv2.IMWRITE_WEBP_QUALITY,88]),floor=im('floor.jpg','webp',[cv2.IMWRITE_WEBP_QUALITY,82]))
+h=open('page.html').read().replace('/*VIEW*/',open('view.js').read()).replace('/*DATA*/',json.dumps(d)).replace('/*THREE*/',open('../../three.min.js').read()); open('desk3d.html','w').write(h); print('页面',round(len(h)/1e6,1),'MB')
