@@ -16,7 +16,7 @@ with ThreadPoolExecutor(4) as ex: list(ex.map(tile,[(x,y) for x in range(32) for
 S=F*Q; xs=(np.arange(W)+.5)/S; ys=(np.arange(H)+.5)/S
 lon=(LL+(xs-XL)/PX); lat=inv(np.clip(ys,140,1058)); r=np.radians(lat)
 mx=(((lon+180)%360)/360*8192-.5).astype(f32); my=((1-np.log(np.tan(r)+1/np.cos(r))/math.pi)/2*8192-.5).astype(f32)
-E=cv2.remap(cv2.GaussianBlur(M,(0,0),.7),np.tile(mx,(H,1)),np.tile(my[:,None],(1,W)),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); del M
+E=cv2.remap(cv2.GaussianBlur(M,(0,0),.7),np.tile(mx,(H,1)),np.tile(my[:,None],(1,W)),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE).copy(); del M; E=carve(E,Q)
 LO=np.tile(lon.astype(f32),(H,1)); LA=np.tile(lat.astype(f32)[:,None],(1,W))
 inside=(LO>=LL)&(LO<=LR)&(ys[:,None]>140)&(ys[:,None]<1058)
 rng=np.random.default_rng(5); fine=G(rng.standard_normal((H,W)),2.2); fine/=fine.std(); grain=G(rng.standard_normal((H,W)),.8); grain/=grain.std()

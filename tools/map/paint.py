@@ -27,10 +27,13 @@ for p,amp in ((na,4),(gr,2.5),(eu,4),(ic,1.5),(pa,3),(al,.8)):
     S=poly(p); ice|=(nd.distance_transform_edt(S)-nd.distance_transform_edt(~S)+n1*amp)>0
 ant=(LA<-62)&(G(E,2)>-650); ice|=ant; ice&=~((E<-900)&(LA>0)); ice=nd.median_filter(ice.astype(np.uint8),5)>0
 casp=(LO>46)&(LO<55.5)&(LA>36)&(LA<48)
-land=((E>-120)|ice)&~(casp&(G(E,1)<-29))&inside
-land=G(land.astype(np.float32),1.1)>.5
-lab,n=nd.label(land); sz=np.bincount(lab.ravel()); land&=sz[lab]>22
-lab,n=nd.label(~land); sz=np.bincount(lab.ravel()); land|=(sz[lab]<90)&(lab>0)
+def mkland(E):
+    land=((E>-120)|ice)&~(casp&(G(E,1)<-29))&inside
+    land=G(land.astype(np.float32),1.1)>.5
+    lab,n=nd.label(land); sz=np.bincount(lab.ravel()); land&=sz[lab]>22
+    lab,n=nd.label(~land); sz=np.bincount(lab.ravel()); return land|((sz[lab]<90)&(lab>0))
+land0=mkland(E); dl0=nd.distance_transform_edt(land0)   # 山峰位置按这个算，保持不变
+E=carve(E); land=mkland(E)
 ice&=land
 ds=nd.distance_transform_edt(~land); dl=nd.distance_transform_edt(land)
 # ---- 羊皮纸：来自原图 ----
@@ -88,7 +91,7 @@ lt=c*(lum*.75+.25)+tex*1.35
 im=mix(im,lt,G(land.astype(np.float32),.7)*edgeA)
 # ---- 山峰：真实起伏大的地方才画 ----
 SS=2; ink=np.zeros((H*SS,W*SS),np.uint8); lite=np.zeros_like(ink); dark=np.zeros_like(ink); body=np.zeros_like(ink)
-score=np.clip((rug-260)/560,0,1)*np.clip((Es-350)/900,0,1); score=np.where(ice|~land|(dl<3.5*F),0,score)
+score=np.clip((rug-260)/560,0,1)*np.clip((Es-350)/900,0,1); score=np.where(ice|~land0|(dl0<3.5*F),0,score)
 cand=np.argwhere(score>.12); rng.shuffle(cand); occ=np.zeros((H,W),bool); pk=[]
 for y,x in cand:
     if occ[y,x]: continue
