@@ -4,7 +4,15 @@ from trimesh.ray.ray_pyembree import RayMeshIntersector
 from geo import nrm,xf
 BASE=dict(wood=(88,52,22),leather=(92,56,22),tan=(150,92,34),cloth=(82,86,84),brass=(176,122,34),green=(34,98,52),milk=(255,236,190),paper=(198,178,140),page=(206,188,152),pages=(190,172,138),china=(206,192,170),coffee=(84,50,26),amber=(150,72,22),red=(128,52,40),olive=(112,92,40),gold=(170,130,50),sea=(52,92,66),plaster=(30,27,22),stone=(74,64,66),iron=(40,34,30),maroon=(96,48,34),wax=(240,210,150),flame=(255,240,190),floor=(70,40,18),glass=(120,130,126),bone=(190,170,140),lampglass=(250,186,80),flag=(150,132,108),bronze=(96,66,30))
 rg=np.random.default_rng(1)
+class HR:
+    "重描过的高清画：a 是 k 倍精度的一块，左上角对应原图的 (x,y)；外面当作没画"
+    def __init__(s,a,x=0,y=0,k=4): s.a,s.x,s.y,s.k=a,x,y,k; s.ndim=a.ndim
+    def at(s,p): return ((np.asarray(p,np.float32)-np.float32([s.x,s.y])+.5)*s.k-.5).astype(np.float32)
 def samp(t,a,sharp=True):
+    if isinstance(t,HR):
+        q=t.at(a); o=samp(t.a,q,False)
+        if t.ndim==2: h,w=t.a.shape; o=o*((q[:,0]>-1)&(q[:,1]>-1)&(q[:,0]<w)&(q[:,1]<h))
+        return o
     if t.ndim==3 and sharp: i=np.floor(a); fr=a-i; a=(i+np.clip((fr-.5)*2.2+.5,0,1)).astype(np.float32)
     n=len(a); w=2048; h=-(-n//w); q=np.zeros((h*w,2),np.float32); q[:n]=a; q=q.reshape(h,w,2); o=cv2.remap(t,q[...,0],q[...,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); return o.reshape((h*w,)+o.shape[2:])[:n]
 def mkwood(n=1024,sd=3):
@@ -67,7 +75,7 @@ class Brush:
         res=[]; stat={}
         for c in s.C:
             if c.get('same') is not None: continue
-            k=s.D*c.get('dens',1); c['tw'],c['th']=max(6,int(np.ceil(c['w']*k))),max(4,int(np.ceil(c['h']*k))); h,w=c['th'],c['tw']; gy,gx=c['P'].shape[:2]
+            k=s.D*c.get('dens',1); c['tw'],c['th']=c['sz'] if 'sz' in c else (max(6,int(np.ceil(c['w']*k))),max(4,int(np.ceil(c['h']*k)))); h,w=c['th'],c['tw']; gy,gx=c['P'].shape[:2]
             def arc(ax): d=np.linalg.norm(np.diff(c['P'],axis=ax),axis=-1).max(1-ax); q=np.r_[0,np.cumsum(d+1e-7)]; return q/q[-1]
             c['u'],c['v']=arc(1),arc(0); MX,MY=np.meshgrid(np.interp((np.arange(-2,w+2)+.5)/w,c['u'],np.arange(gx)).astype(np.float32),np.interp((np.arange(-2,h+2)+.5)/h,c['v'],np.arange(gy)).astype(np.float32)); g=lambda A:cv2.remap(A.astype(np.float32),MX,MY,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); P=g(c['P']).reshape(-1,3).astype(float); N=nrm(g(c['N']).reshape(-1,3).astype(float)); S=(h+4,w+4); m=c['mat']; n=len(P)
             Ag=g(c['A']).reshape(-1,2).astype(np.float32) if 'A' in c else None
