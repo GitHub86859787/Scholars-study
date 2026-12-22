@@ -1,0 +1,242 @@
+"""藏品室：原图是正对后墙的规整透视，所以直接按这个镜头把每件东西立起来。"""
+import numpy as np, cv2, sys, json, time
+from geo import *; import geo
+from brush import *; import brush
+sys.path.insert(0,'../room'); import relief as RL
+rd=RL.rd; SH=(887,1774); FX,PX,PY,CZ,CD=1100.,860.,330.,2.,7.
+def proj(P): P=np.asarray(P,float); d=np.maximum(P[...,1]+CD,.4); return np.stack([PX+FX*P[...,0]/d,PY-FX*(P[...,2]-CZ)/d],-1)
+def G(x,y,Y): x,y,Y=np.broadcast_arrays(np.asarray(x,float),np.asarray(y,float),np.asarray(Y,float)); d=Y+CD; return np.stack([(x-PX)*d/FX,Y,CZ-(y-PY)*d/FX],-1)
+S0=lambda y:max(0.,y)
+def quad(q,nu,nv): H=cv2.getPerspectiveTransform(np.float32([(0,0),(1,0),(1,1),(0,1)]),np.float32(q)); g=np.stack(np.meshgrid(np.linspace(0,1,nu+1),np.linspace(0,1,nv+1)),-1); return cv2.perspectiveTransform(g.reshape(1,-1,2),H.astype(float))[0].reshape(nv+1,nu+1,2)
+def bil(q,nu,nv): q=np.asarray(q,float); u,v=np.meshgrid(np.linspace(0,1,nu+1),np.linspace(0,1,nv+1)); u,v=u[...,None],v[...,None]; return (1-u)*(1-v)*q[0]+u*(1-v)*q[1]+u*v*q[2]+(1-u)*v*q[3]
+def F(W,A,src,mat,out,H=None,nu=2,nv=2,obj=None,**k):
+    "一个四边形面：W 四角的真实位置，A 四角在原图里的位置（None=原图没画）"
+    c=grid(bil(W,nu,nv),mat,obj or src,out=out,**k); c['src']=src
+    if A is None: c['raw']=1
+    else: c['A']=quad(A,nu,nv)
+    c['H']=c['A'] if H is None and A is not None else bil(H,nu,nv); return c
+def R(x0,y0,x1,y1): return [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
+def box(src,r,Yf,Yb,mat='wood',top=None,left=None,right=None,z=None,front=True,skip='',**k):
+    "正面朝外的方块；top/left/right 给出原图里那一面的四角，没给就补画，并在原图角度时收成一条线"
+    x0,y0,x1,y1=r; a=G(x0,y0,Yf); b=G(x1,y1,Yf); X0,Z1,X1,Z0=a[0],a[2],b[0],max(0,b[2]) if z is None else z; q=lambda x,y,w:(x,y,w); E=R(*r)
+    if front: F([q(X0,Yf,Z1),q(X1,Yf,Z1),q(X1,Yf,Z0),q(X0,Yf,Z0)],E,src,mat,(0,-1,0),wall=k.get('wall'),**{**dict(nu=3,nv=3),**{i:j for i,j in k.items() if i!='wall'}})
+    for n,W,A,e,o in(('t',[q(X0,Yb,Z1),q(X1,Yb,Z1),q(X1,Yf,Z1),q(X0,Yf,Z1)],top,[E[0],E[1],E[1],E[0]],(0,0,1)),('l',[q(X0,Yb,Z1),q(X0,Yf,Z1),q(X0,Yf,Z0),q(X0,Yb,Z0)],left,[E[0],E[0],E[3],E[3]],(-1,0,0)),('r',[q(X1,Yf,Z1),q(X1,Yb,Z1),q(X1,Yb,Z0),q(X1,Yf,Z0)],right,[E[1],E[1],E[2],E[2]],(1,0,0)),('b',[q(X0,Yf,Z0),q(X1,Yf,Z0),q(X1,Yb,Z0),q(X0,Yb,Z0)],None,[E[3],E[2],E[2],E[3]],(0,0,-1))):
+        if n not in skip: F(W,A,src,mat,o,H=None if A is not None else e,**k)
+    return X0,X1,Z0,Z1
+def recess(src,r,Yf,Yb,back,floor=None,mat='wood',**k):
+    "柜子里的一格：back 是里面那块板在原图里的范围"
+    x0,y0,x1,y1=r; a,b=G(x0,y0,Yf),G(x1,y1,Yf); X0,X1,Z1,Z0=a[0],b[0],a[2],b[2]; E,B=R(*r),R(*back); w=[(X0,Z1),(X1,Z1),(X1,Z0),(X0,Z0)]; F([(x,Yb,z) for x,z in w],B,src,mat,(0,-1,0),nu=4,nv=3,**k)
+    for i,o in enumerate([(0,0,-1),(-1,0,0),(0,0,1),(1,0,0)]): j=(i+1)%4; F([(w[i][0],Yf,w[i][1]),(w[j][0],Yf,w[j][1]),(w[j][0],Yb,w[j][1]),(w[i][0],Yb,w[i][1])],[E[i],E[j],B[j],B[i]],src,mat,o,nu=4,**k)
+def ALP(n): return L[n][...,3].astype(np.float32)/255
+def puff(src,bb,Y,Rp,mask=None,step=1.6,flat=0,back=True,mat='bone',dens=1.5,ground=None,**k):
+    "按轮廓鼓起来的小摆件：前后两面，边缘收拢，侧面也有厚度。Y 可以随高度变化"
+    x0,y0,x1,y1=bb; m=ALP(src) if mask is None else mask; k4=3; p=cv2.resize(m[y0:y1,x0:x1],None,fx=k4,fy=k4,interpolation=cv2.INTER_LINEAR); b=np.pad((p>.5).astype(np.uint8),2); dt=cv2.distanceTransform(b,cv2.DIST_L2,5)[2:-2,2:-2]/k4; h=np.sqrt(np.clip(dt*(2*Rp-dt),0,None)); h=np.where(dt>Rp,Rp,h); h=cv2.GaussianBlur(h.astype(np.float32),(0,0),k4*.7)*(dt>.4)
+    nx,ny=max(6,int((x1-x0)/step)),max(6,int((y1-y0)/step)); X,Yp=np.meshgrid(np.linspace(x0,x1,nx+1),np.linspace(y0,y1,ny+1)); hh=samp(h,np.stack([(X-x0)*k4-.5,(Yp-y0)*k4-.5],-1).reshape(-1,2).astype(np.float32)).reshape(X.shape); Yv=Y(X,Yp) if callable(Y) else np.full(X.shape,float(Y)); s=(Yv+CD)/FX; o=G(X,Yp,Yv); A=np.stack([X-.5,Yp-.5],-1); cut=lambda P,a:np.clip((samp(m,a,False)-.5)*5+.5,0,1)
+    if ground is not None: o[...,2]+=ground-o[-1,:,2].min()
+    for sg in((-1,1) if back else(-1,)):
+        P=o.copy(); P[...,1]+=sg*hh*s; c=grid(P,mat,src,out=(0,sg,0),cut=cut,dens=dens,ink=0,**k); c['A']=A; c['H']=A; c['src']=src
+def flatcut(src,bb,Y,mat='paper',n=(8,8),mask=None,bend=None,dens=1.6,both=False,**k):
+    x0,y0,x1,y1=bb; m=ALP(src) if mask is None else mask; X,Yp=np.meshgrid(np.linspace(x0,x1,n[0]+1),np.linspace(y0,y1,n[1]+1)); Yv=(Y(X,Yp) if callable(Y) else np.full(X.shape,float(Y)))
+    for sg in((-1,1) if both else(-1,)): c=grid(G(X,Yp,Yv)+np.array([0,sg*.006*both,0]),mat,src,out=(0,sg,0),cut=lambda P,a:np.clip((samp(m,a,False)-.5)*4+.5,0,1),dens=dens,ink=0,**k); c['A']=c['H']=np.stack([X-.5,Yp-.5],-1); c['src']=src
+def cutmask(src,rect,it=5):
+    "把小人、恐龙这类主体从景片里勾出来"
+    x0,y0,x1,y1=rect; p=6; c=np.clip((L[src][y0-p:y1+p,x0-p:x1+p,:3]/255.)**.6*255,0,255).astype(np.uint8); c=cv2.resize(c,None,fx=3,fy=3,interpolation=cv2.INTER_CUBIC); m=np.zeros(c.shape[:2],np.uint8); cv2.setRNGSeed(1); cv2.grabCut(c,m,(p*3,p*3,(x1-x0)*3,(y1-y0)*3),np.zeros((1,65)),np.zeros((1,65)),it,cv2.GC_INIT_WITH_RECT); b=((m==1)|(m==3)).astype(np.uint8); b=cv2.morphologyEx(cv2.morphologyEx(b,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8)),cv2.MORPH_OPEN,np.ones((5,5),np.uint8)); n,l,st,_=cv2.connectedComponentsWithStats(b); b=np.isin(l,[i for i in range(1,n) if st[i,4]>.06*b.size]) if n>1 else b; o=np.zeros(SH,np.float32); o[y0-p:y1+p,x0-p:x1+p]=cv2.resize(cv2.GaussianBlur(b.astype(np.float32),(0,0),1.2),(x1-x0+2*p,y1-y0+2*p),interpolation=cv2.INTER_AREA); return o
+def lat(src,cx,Y,pr,mat='brass',seg=26,**k):
+    "车出来的圆件：pr 是原图里的 (半径px, 高度px)"
+    s=(Y+CD)/FX; o=G(cx,0,Y); return lathe([(r*s,CZ-(y-PY)*s) for r,y in pr],mat,src,T(o[0],Y,0),seg=seg,**{**dict(sm=3,ink=0,dens=1.5,sym=[T(o[0],Y,0,rz=180)@T(-o[0],-Y,0)]),**k})
+HR=CZ+(PY-76)*CD/FX; XL,XR=(234-PX)*CD/FX,(1625-PX)*CD/FX; YF=-3.7
+def mir_(d,a,b): t=np.mod(d-a,2*(b-a)); return a+np.where(t>b-a,2*(b-a)-t,t)
+def plane(P,mat,out,src,wall,rng,**k):
+    "大面：镜头外的部分用镜像接着画"
+    c=grid(P,mat,'shell',out=out,wall=wall,**k); Q=P.copy(); Q[...,1]=mir_(P[...,1]+CD,*rng)-CD; A=proj(Q); A[...,0]=np.clip(A[...,0],3,1770); A[...,1]=np.clip(A[...,1],3,883); c['A']=A; c['H']=np.clip(proj(P),-3000,4000); c['src']=src; return c
+def shell():
+    X=np.linspace(XL,XR,41); Z=np.linspace(HR,0,17); g=np.stack(np.meshgrid(X,[0.],Z,indexing='ij'),-1)[:,0].transpose(1,0,2); plane(g,'plaster',(0,-1,0),'wallb','back',(3,7)); Y=np.linspace(0,YF,23)
+    g=np.stack(np.meshgrid(X,Y,[0.],indexing='ij'),-1)[...,0,:].transpose(1,0,2); plane(g,'floor',(0,0,1),'floorb',None,(4.0,6.6)); g=g.copy(); g[...,2]=HR; plane(g,'wood',(0,0,-1),'ceilb','ceil',(5.45,6.95))
+    # 横梁、墙顶线、踢脚线
+    for y0,y1,Yf,dz in((78,93,-.20,.0),(93,110,-.12,0)): box('ceilb',(234,y0,1625,y1),Yf,0,wall='back',nu=12)
+    for y0,y1 in((50,64),(23,38)):
+        d=(HR-.10-CZ)*FX/(PY-y1); z=HR-.10; Yf=d-CD; x=lambda p:(p-PX)*d/FX; q0,q1=XL,XR; e=[proj(np.array([v,Yf,z])) for v in(q0,q1)]; a0,a1=max(e[0][0],4),min(e[1][0],1770); F([(q0,Yf,HR),(q1,Yf,HR),(q1,Yf,z),(q0,Yf,z)],[(a0,y0),(a1,y0),(a1,y1),(a0,y1)],'ceilb','wood',(0,-1,0),nu=12,wall='ceil'); F([(q0,Yf,z),(q1,Yf,z),(q1,Yf+.14,z),(q0,Yf+.14,z)],None,'bg','wood',(0,0,-1),H=[(a0,y1),(a1,y1),(a1,y1),(a0,y1)],wall='ceil'); F([(q0,Yf+.14,HR),(q1,Yf+.14,HR),(q1,Yf+.14,z),(q0,Yf+.14,z)],None,'bg','wood',(0,1,0),H=[(a0,y1),(a1,y1),(a1,y1),(a0,y1)],wall='ceil')
+    for Y_ in(-2.1,-2.7,-3.3): box_w(XL,XR,Y_,Y_+.14,HR-.10,HR,'ceil')
+    box('wallb',(234,621,1625,647),-.035,0,wall='back',nu=16)
+    # 左右墙；左墙留出拱门
+    for s,Xw,w in((1,XL,'left'),(-1,XR,'right')):
+        Y=np.linspace(YF,0,29); g=np.stack(np.meshgrid([Xw],Y,np.linspace(HR,0,17),indexing='ij'),-1)[0].transpose(1,0,2); c=plane(g,'plaster',(s,0,0),'wallb',w,(6.55,6.98) if s>0 else (5.95,6.9))
+        c['H']=np.clip(proj(g),-3000,4000)
+        if s>0: hole=[(float(y_),float(z_)) for y_,z_ in ARCH_IN]; hp=np.array(hole); c['cut']=lambda P,a:~inside(hp,P[:,1:])
+        for z1,z0,t in((HR-.015,HR-.12,.20),(HR-.12,HR-.23,.12),(.17,0,.04)):
+            YY=np.linspace(YF,0,15); spans=[(YF,0.)] if s<0 or z0>1 else [(YF,ARCH_Y0-.12),(ARCH_Y1+.16,0.)]
+            for a,b in spans:
+                y_=np.linspace(a,b,9); f=lambda x,z:np.stack([0*y_+x,y_,0*y_+z],-1)
+                for l0,l1,o in((f(Xw+s*t,z1),f(Xw+s*t,z0),(s,0,0)),(f(Xw+s*t,z1),f(Xw,z1),(0,0,1)),(f(Xw+s*t,z0),f(Xw,z0),(0,0,-1))): plane(np.stack([l0,l1]),'wood',o,'bg',w,(5.0,6.95) if s>0 else (5.86,6.95))
+def box_w(x0,x1,y0,y1,z0,z1,w):
+    for q,o in(([(x0,y0,z1),(x1,y0,z1),(x1,y0,z0),(x0,y0,z0)],(0,-1,0)),([(x0,y1,z1),(x1,y1,z1),(x1,y1,z0),(x0,y1,z0)],(0,1,0)),([(x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0)],(0,0,-1))): F(q,None,'ceilb','wood',o,H=np.clip(proj(np.array(q)),-3000,4000),wall=w,nu=10,nv=1,ink=0)
+def inside(pl,q):
+    o=np.zeros(len(q),bool); j=len(pl)-1
+    for i in range(len(pl)): a,b=pl[i],pl[j]; k=((a[1]>q[:,1])!=(b[1]>q[:,1])); o^=k&(q[:,0]<(b[0]-a[0])*(q[:,1]-a[1])/(b[1]-a[1]+1e-12)+a[0]); j=i
+    return o
+# ---------- 拱门 ----------
+def onleft(p,dx=0.): p=np.float64(p); d=(XL+dx)*FX/(p[:,0]-PX); return np.stack([np.full(len(p),XL+dx),d-CD,CZ-(p[:,1]-PY)*d/FX],-1)
+_far=[(157,683),(157,500),(157,300),(155,250),(147,205),(131,166),(112,141)]; _near=[(35,735),(35,500),(36,285),(44,240),(58,200),(80,164),(112,141)]
+_fo=[(196,665),(196,500),(196,297),(193,262),(180,205),(150,147),(112,110)]; _no=[(12,765),(12,500),(13,290),(18,240),(36,180),(66,135),(112,110)]; _rv=[(125,683),(125,500),(126,300),(126,255),(120,212),(110,176),(97,151)]
+AF_,AN_=onleft(_far),onleft(_near); AF_[0,2]=AN_[0,2]=0; ARCH_IN=np.concatenate([AF_[:,1:],AN_[::-1][1:,1:]]); ARCH_Y1,ARCH_Y0=AF_[0,1],AN_[0,1]
+def arch():
+    n='arch'; sm=lambda p:smooth(np.asarray(p,float),4); t=np.linspace(0,1,4)[:,None,None]; w='left'
+    for i,o in((_far,_fo),(_near,_no)):
+        I,O=sm(i),sm(o); wi,wo=sm(onleft(i,.07)),sm(onleft(o,.07)); wi[0,2]=wo[0,2]=0; A=I*(1-t)+O*t; c=grid(wi*(1-t)+wo*t,'wood',n,out=(1,0,0),wall=w); c['A']=c['H']=A
+        for a,b in((wi,I),(wo,O)): q=b[None]*np.ones((2,1,1)); c=grid(np.stack([a,a-[.07,0,0]]),'wood',n,out=('c',(wi+wo).mean(0)/2),wall=w,raw=1); c['H']=q
+    D_=.32; I=sm(_far); V=sm(_rv); wi=sm(AF_); wo=wi-[D_,0,0]; c=grid(wi*(1-t)+wo*t,'wood',n,out=(0,-1,-.2),wall=w); c['A']=c['H']=I*(1-t)+V*t; I=sm(_near); wi=sm(AN_); c=grid(np.stack([wi,wi-[D_,0,0]]),'wood',n,out=(0,1,-.2),wall=w,raw=1); c['H']=np.stack([I,I])
+    # 门里的过道：昏暗的墙和地
+    a=XL-D_; y0,y1=ARCH_Y0-1.2,ARCH_Y1+.5; q=[(a-1.1,y0,HR),(a-1.1,y1,HR),(a-1.1,y1,0),(a-1.1,y0,0)]; 
+    def f(W,o,m,**k):
+        c=F(W,None,'hall',m,o,H=np.clip(proj(np.array(W)),-3000,4000),nu=16,nv=16,wall=w); c.pop('raw'); c['H']=np.clip(proj(c['P']),-3000,4000); c['A']=c['H']
+        if k.get('dim'): c['dim']=k['dim']
+    f(q,(1,0,0),'plaster'); f([(a-1.1,y1,HR),(a,y1,HR),(a,y1,0),(a-1.1,y1,0)],(0,-1,0),'plaster',dim=None); f([(a-1.1,y0,0),(a-1.1,y1,0),(a+.33,y1,0),(a+.33,y0,0)],(0,0,1),'floor'); f([(a-1.1,y0,HR),(a-1.1,y1,HR),(a,y1,HR),(a,y0,HR)],(0,0,-1),'plaster',dim=.3)
+    # 柱头与柱脚
+    def cap(y,z0,z1,d,W,b): 
+        y0_,y1_=y-W/2,y+W/2; X1=XL+d; e=.0
+        for q,o in(([(X1,y0_,z1),(X1,y1_,z1),(X1,y1_,z0),(X1,y0_,z0)],(1,0,0)),([(XL-.3,y0_,z1),(X1,y0_,z1),(X1,y0_,z0),(XL-.3,y0_,z0)],(0,-1,0)),([(X1,y1_,z1),(XL,y1_,z1),(XL,y1_,z0),(X1,y1_,z0)],(0,1,0)),([(XL-.3,y0_,z1),(XL-.3,y1_,z1),(X1,y1_,z1),(X1,y0_,z1)],(0,0,1)),([(XL-.3,y0_,z0),(XL-.3,y1_,z0),(X1,y1_,z0),(X1,y0_,z0)],(0,0,-1))): 
+            p0,p1,p2,q0,q1=b; hh={(1,0,0):[(p2,q0),(p1,q0),(p1,q1),(p2,q1)] if 0 else ([(p2,q0),(p1,q0),(p1,q1),(p2,q1)] if p2>150 else [(p1,q0),(p2,q0),(p2,q1),(p1,q1)]),(0,-1,0):[(p0,q0),(p1,q0),(p1,q1),(p0,q1)],(0,1,0):[(p2,q0)]*2+[(p2,q1)]*2,(0,0,1):[(p0,q0),(p2,q0),(p2,q0),(p0,q0)],(0,0,-1):[(p0,q1),(p2,q1),(p2,q1),(p0,q1)]}[o]
+            if p2>150 and o==(1,0,0): hh=[(p1,q0),(p2,q0),(p2,q1),(p1,q1)]
+            c=F(q,hh if o==(1,0,0) or (o==(0,-1,0) and p2>150) else None,n,'wood',o,H=hh,nu=3,nv=3,wall=w)
+    yf=(AF_[1,1]+onleft([(196,500)])[0,1])/2; z=lambda y,Y:CZ-(y-PY)*(Y+CD)/FX; cap(yf,z(326,yf),z(300,yf),.13,.44,(118,157,204,298,326)); cap(yf,0,z(650,yf),.12,.42,(120,157,200,652,683)); yn=(AN_[1,1]+onleft([(12,500)])[0,1])/2; cap(yn,z(322,yn),z(290,yn),.13,.24,(7,8,38,290,322)); cap(yn,0,z(712,yn),.12,.22,(6,7,38,705,765))
+def flag():
+    n='flag'; Y=-.33; lat(n,267,Y,[(0,268),(1.5,272),(3.5,280),(1.5,287),(2.5,291),(7,299),(6,306),(3.5,311),(5.5,316),(5,322),(7,326),(4.5,331),(3.6,335),(3.6,480),(3.6,632),(6,636),(6,641),(4,645),(12,650),(20,655),(24,660),(29,665),(30,670),(0,671)],seg=30)
+    s=(Y+CD)/FX; g=lambda x,y,dy=0:G(x,y,Y+dy); tube([g(232,365,-.03),g(311,365,-.03)],2*s,'brass',n,seg=10,sm=1,ink=0); [ball(3.6*s,'brass',n,T(*g(x,365,-.03)),seg=14,rows=10,ink=0) for x in(231,311)]
+    for x in(236,305): tube([g(267,331,-.01),g(x,362,-.03)],.8*s,'brass',n,seg=6,sm=1,ink=0)
+    m=ALP(n).copy(); im=L[n].astype(float); yy,xx=np.mgrid[0:SH[0],0:SH[1]]; cloth=cv2.morphologyEx(((im[...,0]>70)&(im[...,0]-im[...,2]<95)|(im[...,0]>75)&(yy<560)).astype(np.uint8),cv2.MORPH_CLOSE,np.ones((5,5),np.uint8)); m=np.where((yy>=363)&(yy<606)&(xx>=238)&(xx<=304)&(cloth>0),1.,0).astype(np.float32); m[366:560,240:303]=1; m[555:606]=cv2.morphologyEx(m[555:606],cv2.MORPH_CLOSE,np.ones((9,5),np.uint8)); _a=ALP(n)[555:606]; m[555:606]*=_a>.5; m=cv2.GaussianBlur(m,(0,0),.7)
+    wv=lambda X,Yp:Y-.045-.018*np.sin((X-238)/66*9.4+Yp*.01)*np.clip((Yp-363)/90,0.15,1); flatcut(n,(237,363,305,606),wv,'cloth',(22,30),m,both=True)
+def bell(src,cx,y0,k,Y,wall='back'):
+    p=lambda r,y:(r*k,y0+(y-0)*k); c=lat(src,cx,Y,[p(0,0),p(2.4,1),p(3,4),p(2.4,8),p(4,12),p(9,16),p(12.5,24),p(14,32),p(17,37),p(16.6,39.5)],seg=28,wall=wall); lat(src,cx,Y,[p(16.6,39.5),p(12,32),p(6,24),p(0,20)],'lampglass',seg=22,glow=1,wall=wall); lat(src,cx,Y,[p(0,34),p(4,36),p(5,40),p(2.5,43),p(0,44)],'milk',seg=14,glow=1,wall=wall); s=(Y+CD)/FX; o=G(cx,y0+5*k,Y); tube([o,o+[0,-Y*.35,.02],o+[0,-Y*.75,-.02],o+[0,-Y,-.05]],1.5*k*s,'brass',src,seg=8,ink=0,wall=wall)
+def table():
+    n='work_table'; Yf=-.53; box(n,(313,537,566,556),Yf,-.03,top=[(370,508.5),(592,509),(566,537),(313,533)],right=[(566,537),(592,510),(591,535),(566,556)],nu=6); box(n,(322,556,560,568),Yf+.03,-.05,right=[(560,557),(583,538),(583,549),(560,568)],skip='t',nu=5)
+    for x0,x1,rs in((322,387,[(387,568),(417,556),(417,628),(387,650)]),(510,561,[(561,568),(583,549),(583,628),(561,650)])):
+        box(n,(x0,568,x1,651),Yf+.04,-.05,right=rs,skip='tb'); m=(x0+x1)/2
+        for a,b in((573,606),(611,645)): box(n,(x0+16,a,x1-11,b),Yf+.025,Yf+.04,nu=1,nv=1); s=(Yf+CD)/FX; ball(3.4*s,'brass',n,T(*G(m+3,(a+b)/2-1,Yf+.02)),seg=12,rows=8,ink=0)
+        box(n,(x0-4,650,x1+2,671),Yf,-.05,right=[(x1+2,652),(x1+30,628),(x1+30,640),(x1+2,671)],skip='b')
+    m='microscope'; Y=-.36; puff(m,(366,435,416,535),Y,6.5,mat='brass')
+    for x in(448,489,530): lat(m,x,Y,[(15.5,513),(16.2,514),(16,524),(15.5,529),(13,530.5),(0,531)],'glass',seg=30,sm=1,sym=[]); lat(m,x,Y,[(15.3,513.5),(15,522),(0,523)],'glass',seg=30,sm=1,sym=[])
+def wallshelf():
+    n='test_tube_shelf'; Y=-.26; box(n,(433,304,598,321),Y-.05,0,nu=5,wall='back'); box(n,(440,321,453,460),Y,0,wall='back',skip='tb'); box(n,(573,321,594,460),Y,0,wall='back',skip='tb'); box(n,(436,460,598,473),Y-.04,0,nu=5,wall='back')
+    for a,b,f in((321,361,356),(368,410,405),(417,460,454)): recess(n,(453,a,573,b),Y,-.02,(459,a+4,567,f),wall='back')
+    for y0,y1 in((361,368),(410,417)): box(n,(453,y0,573,y1),Y,-.02,wall='back',nu=4,skip='lr')
+    for x0,x1 in((442,455),(575,590)): box(n,(x0,473,x1,490),Y+.05,0,wall='back')
+    def bot(src,x,r,y0,y1): h=y1-y0; lat(src,x,-.14,[(0,y0),(r*.55,y0+.5),(r*.62,y0+h*.07),(r*.42,y0+h*.12),(r*.42,y0+h*.24),(r*.7,y0+h*.33),(r*.97,y0+h*.45),(r,y0+h*.6),(r,y1-1.5),(r*.85,y1),(0,y1)],'glass',seg=18,dens=2.2,wall='back')
+    for x,r,a in((485,8.3,325),(505,5.7,336),(528,9,331),(550,7,333)): bot('bottle_top',x,r,a,358)
+    for x,r,a in((534,5.3,385),(552,9,376)): bot('bottle_middle',x,r,a,407)
+    for x,r,a in((476,9.5,425),(502,9.3,428),(527,7.2,422),(552,7,421)): bot('bottle_bottom',x,r,a,457)
+    for x in(474.5,484.5,494.5,504.5,514.5): lat('bottle_middle',x,-.14,[(3,373),(2.6,376),(2.6,400),(1.6,403),(0,404)],'glass',seg=12,dens=2.2,wall='back')
+    for y0,y1 in((387,390),(403,407)): box('bottle_middle',(466,y0,522,y1),-.17,-.11,wall='back',nu=1,nv=1)
+    for x in(467,520): box('bottle_middle',(x-1,388,x+2,406),-.17,-.11,wall='back',nu=1,nv=1)
+def longcab():
+    n='long_display'; Yf=-.47; box(n,(584,556,1182,572),Yf-.04,-.02,top=[(600,541),(1170,541),(1182,556),(584,556)],nu=10); box(n,(592,572,1174,650),Yf+.02,-.02,skip='tb',nu=10)
+    for x0,x1 in((610,695),(709,795),(810,920),(935,1035),(1053,1155)):
+        for y0,y1 in((578,610),(619,645)): box(n,(x0,y0,x1,y1),Yf,Yf+.02,nu=2,nv=1); ball(3.5*(Yf+CD)/FX,'brass',n,T(*G((x0+x1)/2-.5,(y0+y1)/2+2,Yf-.005)),seg=12,rows=8,ink=0)
+    for x0,x1 in((593,606),(696,708),(796,809),(921,934),(1036,1052),(1156,1173)): box(n,(x0,573,x1,650),Yf-.005,Yf+.02,nu=1)
+    box(n,(588,650,1176,668),Yf-.03,-.02,skip='b',nu=10)
+def tanks():
+    Yf,Yb=-.40,-.08; zt=G(0,556,-.51)[2]
+    D_=[('diorama_oxygen',604,738,[(622,363),(749,363),(738,377),(604,378)],None,[(738,377),(750,364),(750,528),(738,543)],(600,746),384,470),('diorama_cambrian',757,880,[(771,362),(887,362),(880,375),(757,376)],None,[(880,376),(887,363),(887,530),(880,540)],(753,888),384,470),('diorama_dinosaur',897,1032,[(904,360),(1026,360),(1032,373),(897,374)],None,None,(895,1039),384,468),('diorama_agriculture',1046,1166,[(1040,359),(1145,359),(1166,373),(1046,373)],[(1040,360),(1046,374),(1046,540),(1040,528)],None,(1041,1172),384,455)]
+    for n,x0,x1,top,lf,rt,(b0,b1),yi,yg in D_:
+        box(n,(b0,535,b1,546),Yf-.02,Yb+.03,z=zt,nu=3); 
+        for r in((x0,374,x1,383),(x0,533,x1,537)): box(n,r,Yf,Yf+.02,nu=2,nv=1)
+        for a in(x0,x1-4): box(n,(a,383,a+4,533),Yf,Yf+.02,nu=1)
+        X0,X1,Z=G(x0,374,Yf)[0],G(x1,374,Yf)[0],G(0,374,Yf)[2]; z0=G(0,533,Yf)[2]; F([(X0,Yb,Z),(X1,Yb,Z),(X1,Yf,Z),(X0,Yf,Z)],top,n,'glass',(0,0,1),nu=3)
+        for A,X,o,e in((lf,X0,(-1,0,0),(x0,x0)),(rt,X1,(1,0,0),(x1,x1))): W=[(X,Yf,Z),(X,Yb,Z),(X,Yb,z0),(X,Yf,z0)] if o[0]>0 else [(X,Yb,Z),(X,Yf,Z),(X,Yf,z0),(X,Yb,z0)]; q=x1-2 if o[0]>0 else x0+6; F(W,A if A is not None else R(*((x1-30,383,x1-5,533) if o[0]>0 else (x0+5,383,x0+30,533))),n,'glass',o,H=A if A is not None else [(e[0],376),(e[0],376),(e[0],535),(e[0],535)],nu=3,nv=5)
+        # 玻璃柜里的景：背景一层、斜着的地面一层
+        xa,xb=x0+4,x1-4; YY=lambda X,Yp,yg=yg:np.where(Yp<yg,Yb+.02,Yb+.02+(Yf+.03-Yb-.02)*np.clip((Yp-yg)/(533-yg),0,1)); X_,Yp=np.meshgrid(np.linspace(xa,xb,13),np.r_[np.linspace(yi,yg,6),np.linspace(yg,533,9)[1:]]); X0_=G(xa,0,Yf)[0]; W=G(X_,Yp,YY(X_,Yp)); u=(X_-xa)/(xb-xa); W[...,0]=X0+.004+(X1-X0-.008)*u; c=grid(W,'paper',n,out=(0,-1,.2),dens=1.5,ink=0); c['A']=c['H']=np.stack([X_,Yp],-1)
+        for s_,X in((1,X0+.004),(-1,X1-.004)): c=F([(X,Yf,Z),(X,Yb+.02,Z),(X,Yb+.02,z0),(X,Yf,z0)],R(*((xa,yi,xa+14,530) if s_>0 else (xb-14,yi,xb,530))),n,'glass',(s_,0,0),H=[(xa if s_>0 else xb,yi)]*2+[(xa if s_>0 else xb,530)]*2,nu=3,nv=5)
+        for r in FIG.get(n,[]):
+            m=cutmask(n,r[:4]); f=r[5] if len(r)>5 else None; yf_=float(YY(0,np.float64(r[3] if f is None else f)))-.02; puff(n,tuple(r[:4]),yf_,r[4],mask=m,mat='bone',step=1.3)
+FIG={'diorama_oxygen':[(614,462,645,489,5),(643,473,673,498,5),(610,491,651,524,6)],'diorama_cambrian':[(774,405,853,457,7,500),(767,487,806,520,4),(810,499,845,524,4),(798,467,824,492,4),(846,474,866,506,4)],'diorama_dinosaur':[(934,407,1019,503,8,488),(973,484,1021,526,4),(904,492,966,526,4)],'diorama_agriculture':[(1055,480,1088,519,4),(1088,472,1120,505,4),(1118,430,1142,500,2.5,482),(1132,484,1158,508,3.5)],
+ 'warfare':[(1212,522,1276,584,5),(1274,520,1343,585,5),(1345,505,1428,590,7),(1440,498,1512,527,6,570),(1448,545,1512,588,5),(1530,483,1592,560,9,572)]}
+def bigcab():
+    n='double_cabinet'; Yf=-.45; Yb=-.04; box(n,(1187,304,1632,321),Yf-.06,0,nu=8,wall='back'); box(n,(1192,321,1625,335),Yf-.02,0,nu=8,wall='back',skip='t'); box(n,(1192,335,1207,635),Yf,0,nv=5,wall='back',skip='tb'); box(n,(1609,335,1625,635),Yf,0,nv=5,wall='back',skip='tb'); box(n,(1207,450,1609,469),Yf,Yb,nu=8,wall='back',skip='lr'); box(n,(1207,599,1609,634),Yf,Yb,nu=8,wall='back',skip='lr'); box(n,(1190,633,1628,653),Yf-.03,0,z=0,nu=8,wall='back',skip='b')
+    recess(n,(1207,335,1609,450),Yf,Yb,(1213,339,1603,437),wall='back'); recess(n,(1207,469,1609,599),Yf,Yb,(1213,473,1603,571),wall='back')
+    zs=G(0,450,Yf)[2]; w='back'; Y=-.27
+    for x,a,b,src in((1261,1240,1283,'shell'),(1332,1312,1353,'knife_coin'),(1406,1386,1427,'copper_coin'),(1480,1459,1501,'gold_coin'),(1552,1531,1576,'paper_money')): box(src,(a,430,b,443),Y-.05,Y+.06,wall=w,z=zs,nu=2); 
+    for x,src in((1406,'copper_coin'),(1480,'gold_coin'),(1552,'paper_money'),(1261,'shell')): lat(src,x,Y,[(2.4,416),(2.4,430)],'wood',seg=10,wall=w)
+    for x,y,rx,ry in((1255,390,10.5,7.5),(1280,390,11.5,8.5),(1240,403,11,8.5),(1264,402,11,8.5),(1282,407,12,9.5),(1257,417,12.5,9.5)): s=(Y+CD)/FX; o=G(x,y,Y-.015*(y>400)); ball(1.,'bone','shell',T(*o)@np.diag([rx*s,7.5*s,ry*s,1]),seg=26,rows=16,ink=0,dens=2,wall=w,sym=[T(0,o[1],0)@np.diag([1.,-1,1,1])@T(0,-o[1],0)])
+    puff('knife_coin',(1311,367,1360,431),Y,3.2,mat='bronze',wall=w)
+    for n2,x,y,r,mt in(('copper_coin',1407,400,24,'olive'),('gold_coin',1479.5,400,24,'gold')):
+        s=(Y+CD)/FX; o=G(x,y,Y); a=np.linspace(0,2*np.pi,49); th=.022
+        for sg in(-1,1):
+            q=np.stack([np.stack([o[0]+np.cos(a)*r*s*f,0*a+o[1]+sg*(th if f<.97 else th*.6),o[2]+np.sin(a)*r*s*f],-1) for f in((.36,.6,.8,.93,1.) if mt=='olive' else (0,.4,.7,.93,1.))]); c=grid(q,mt,n2,out=(0,sg,0),dens=2,ink=0,wall=w); A=np.stack([np.stack([x+np.cos(a)*r*f,y-np.sin(a)*r*f],-1) for f in((.36,.6,.8,.93,1.) if mt=='olive' else (0,.4,.7,.93,1.))])
+            if mt=='olive': u=np.stack([np.cos(a),-np.sin(a)],-1); u=u/np.abs(u).max(1,keepdims=True)*7.8; A[0]=u+[x-.5,y]; q2=c['P']; q2[0,:,0]=o[0]+u[:,0]*s; q2[0,:,2]=o[2]-u[:,1]*s
+            c['A']=c['H']=A; c['src']=n2
+        q=np.stack([np.stack([o[0]+np.cos(a)*r*s,0*a+o[1]+v,o[2]+np.sin(a)*r*s],-1) for v in(-th*.6,th*.6)]); c=grid(q,mt,n2,out=('c',o),raw=1,ink=0,wall=w); c['H']=np.stack([np.stack([x+np.cos(a)*r,y-np.sin(a)*r],-1)]*2)
+    flatcut('paper_money',(1510,383,1600,428),lambda X,Yp:Y-.02+.02*np.cos((X-1555)/45*3.1),'paper',(14,4),both=True,wall=w)
+    # 五幕战争场景：立着的景片 + 向前铺开的地面 + 站出来的主体
+    yg=563; m=ALP('warfare'); X_,Yp=np.meshgrid(np.linspace(1209,1609,41),np.r_[np.linspace(479,yg,9),np.linspace(yg,598,6)[1:]]); f=lambda yp:np.where(yp<yg,-.14,-.14+(Yf+.05+.14)*np.clip((yp-yg)/(598-yg),0,1)); c=grid(G(X_,Yp,f(Yp)),'paper','warfare',out=(0,-1,.1),dens=1.5,ink=0,wall=w,cut=lambda P,a:np.clip((samp(m,a,False)-.45)*5,0,1)); c['A']=c['H']=np.stack([X_,Yp],-1)
+    for r in FIG['warfare']:
+        k=cutmask('warfare',r[:4])*(m>.5); y=r[5] if len(r)>5 else r[3]; puff('warfare',tuple(r[:4]),float(f(np.float64(y)))-.03,r[4],mask=k.astype(np.float32),step=1.4,wall=w)
+def pics():
+    for n,o,i in(('mona_lisa',(1247,153,1350,285),(1258,167,1338,271)),('cave_painting',(1402,153,1566,285),(1415,167,1551,270))):
+        w='back'; Y=-.09
+        for r in((o[0],o[1],o[2],i[1]),(o[0],i[3],o[2],o[3]),(o[0],i[1],i[0],i[3]),(i[2],i[1],o[2],i[3])): box(n,r,Y,0,wall=w,nu=3)
+        W=[G(i[0],i[1],Y)*[1,0,1]-[0,.035,0],G(i[2],i[1],Y)*[1,0,1]-[0,.035,0],G(i[2],i[3],Y)*[1,0,1]-[0,.035,0],G(i[0],i[3],Y)*[1,0,1]-[0,.035,0]]; F(W,R(*i),n,'paper',(0,-1,0),nu=4,nv=4,wall=w,dens=1.4)
+def lights():
+    box('rail',(608,320,1172,333),-.09,0,nu=10,wall='back')
+    for x in(681.5,766.5,849.5,929,1006.5,1085.5): bell('top_lights',x,312,.63,-.17)
+    bell('left_lamp',395,320,1.0,-.2)
+def corner():
+    n='corner_cabinet'
+    def prism(V,z0,z1,out=0.,**k):
+        V=np.array(V,float); c=V.mean(0); V=c+(V-c)*(1+out); N=len(V)
+        for i in range(N):
+            a,b=V[i],V[(i+1)%N]; e=b-a; o=np.array([e[1],-e[0],0]); o=o if (o[:2]@((a+b)/2-c))>0 else -o; q=[(*a,z1),(*b,z1),(*b,z0),(*a,z0)]; g=grid(bil(q,3,4),'wood',n,out=o,cth=-.2,**k); g['H']=proj(g['P'])
+        for z,o in((z1,1),(z0,-1)): g=grid(bil([(*V[0],z),(*V[3],z),(*V[2],z),(*V[1],z)],3,3),'wood',n,out=(0,0,o),cth=-.2,**k); g['H']=proj(g['P'])
+    A=[(4.66,-.33),(4.41,-.97),(4.86,-.97),(4.86,-.33)]; B=[(4.49,-1.05),(4.18,-1.70),(4.86,-1.70),(4.86,-1.05)]; zz=lambda y,d:CZ-(y-PY)*d/FX
+    prism(A,.0,zz(695-17,6.03),.06); prism(A,.1,zz(583,6.03)); prism(A,zz(583,6.03),zz(571,6.03),.05); prism(A,zz(470,6.03),zz(461,6.03),-.02); prism(A,zz(388,6.03),zz(373,6.03)); prism(A,zz(373,6.03),zz(361,6.03),.06)
+    prism(B,0,zz(722,5.3),.06); prism(B,.1,zz(626,5.3)); prism(B,zz(626,5.3),zz(613,5.3),.05)
+    z0,z1=zz(571,6.03),zz(388,6.03)
+    for q,o in(([(4.62,-.36,z1),(4.85,-.36,z1),(4.85,-.36,z0),(4.62,-.36,z0)],(0,-1,0)),([(4.85,-.36,z1),(4.85,-.97,z1),(4.85,-.97,z0),(4.85,-.36,z0)],(-1,0,0))): g=grid(bil(q,4,6),'wood',n,out=o); g['H']=proj(g['P'])
+    for x,y in((4.835,-.95),(4.64,-.36)): prism([(x-.02,y+.03),(x-.02,y-.03),(x+.02,y-.03),(x+.02,y+.03)],z0,z1)
+    # 望远镜、皇冠、思考者（原图层里“望远镜”和“思考者”两个名字是对调的）
+    puff('thinker',(1647,484,1702,563),6.2-CD,6.5,mat='brass',ground=zz(571,6.03)+.002)
+    puff('crown',(1668,410,1698,455),6.25-CD,12,mat='red',ground=zz(461,6.03)+.004,mask=CR); hoop('crown',1683,6.25,20.5,393,454,zz(461,6.03),CR)
+    puff('telescope',(1716,526,1761,602),5.6-CD,11,mask=TH,mat='bone',ground=zz(613,5.3)+.045); c=lat('telescope',1738,5.6-CD,[(0,597),(33,599),(35.5,603),(35,611),(0,612)],'wood',seg=32,sm=1); c['A']=c['H']=proj(c['P']); c['P'][...,2]+=zz(613,5.3)-c['P'][...,2].min(); c['hb']=-.45; c['ghost']=1; hoop('telescope',1738,5.6,31.5,504,600,zz(613,5.3)+.045,TH)
+def hoop(src,cx,d,r,y0,y1,zb,body):
+    "玻璃罩：只留下原图画出来的反光和边线，其余是透明的"
+    s=d/FX; o=G(cx,0,d-CD); h=(y1-y0)*s; R_=r*s; i=L[src]; l=i[...,:3].mean(-1)*(i[...,3]>150); hi=np.clip((l-cv2.GaussianBlur(l,(0,0),5))/9,0,1)*(cv2.dilate(body,np.ones((3,3)))<.3); hi=np.maximum(hi,np.clip((l-46)/12,0,1)*(cv2.dilate(body,np.ones((3,3)))<.3)).astype(np.float32)
+    t=np.linspace(0,np.pi/2,9); pr=[(R_*np.sin(a),h-R_+R_*np.cos(a)) for a in t]+[(R_,(h-R_)*f) for f in(.75,.5,.25,0)]
+    a=np.linspace(np.pi,2*np.pi,33); P=np.stack([np.stack([np.cos(a)*q,np.sin(a)*q,0*a+z],-1) for q,z in pr])+[o[0],o[1],zb]; c=grid(P,'glass',src,out=('c',[o[0],o[1],zb+h*.4]),cut=lambda P,b:samp(hi,b,False),dens=2,ink=0); A=np.stack([np.stack([cx+np.cos(a)*q/s,0*a+y1-z/s],-1) for q,z in pr]); c['A']=c['H']=A; c['src']=src; c['ghost']=1; c['hb']=-.3
+    for g in(60,120): t=np.linspace(0,np.pi,21); q=[(-R_,0,0)]+[(-np.cos(b)*R_,0,h-R_+np.sin(b)*R_) for b in t]+[(R_,0,0)]; c=tube(np.array(q),.0022,'glass',src,T(o[0],o[1],zb)@T(rz=g),seg=5,sm=1,ink=0,raw=1,dim=.4); c['ghost']=1; c['H']=np.stack([cx+(c['P'][...,0]-o[0])/s,y1-(c['P'][...,2]-zb)/s],-1)
+    t=np.linspace(0,2*np.pi,33); tube(np.stack([np.cos(t)*R_,np.sin(t)*R_,0*t+.004],-1),.003,'glass',src,T(o[0],o[1],zb),seg=5,sm=1,ink=0,raw=1,dim=.5)
+def flying():
+    n='flying_machine'; Y=-1.0; m=ALP(n).copy(); m[:128]=0; wing=lambda X,Yp:Y+.55*np.clip((np.abs(X-978)-95)/220,0,1)**1.4-.10*np.sin(np.clip((np.abs(X-978)-95)/220,0,1)*np.pi)-(Yp-150)*.0022*np.clip((np.abs(X-978)-60)/60,0,1)
+    puff(n,(652,128,1252,272),wing,2.6,mask=m,step=2.6,mat='wood',dens=1.4)
+    # 机身后侧再搭一副同样的骨架，用横杆连起来
+    k=m.copy(); k[:, :835]=0; k[:,1085:]=0; k[:172]=0; X_,Yp=np.meshgrid(np.linspace(835,1085,97),np.linspace(172,272,39)); P=G(X_,Yp,Y)+[0,.42,0]
+    for sg in(-1,1): c=grid(P+[0,sg*.012,0],'wood',n,out=(0,sg,0),dens=1.4,ink=0,cut=lambda P,a:np.clip((samp(k,a,False)-.5)*5+.5,0,1)); c['A']=np.stack([X_,Yp],-1); c['H']=c['A']; c['src']=n; c['hb']=.45
+    s=(Y+CD)/FX
+    for x,y in((877,229),(911,239),(985,242),(1025,241),(968,183),(1012,183),(953,265),(885,255)): o=G(x,y,Y); c=tube([o,o+[0,.42,0]],1.8*s,'wood',n,seg=8,sm=1,ink=0,raw=1); c['H']=np.full(c['P'].shape[:2]+(2,),0.)+[x,y]
+    for x,y in((877,138),(1079,138)): o=G(x,y,float(wing(np.float64(x),np.float64(y)))); a=G(x,2,o[1]); tube([[o[0],o[1],HR],o],1.1*s,'brass',n,seg=7,sm=1,ink=0)
+    for x in(923,1032): o=G(x,176,Y+.42); tube([[o[0],o[1],HR],o],1.0*s,'brass','ropes',seg=7,sm=1,ink=0)
+def art(c,P): return proj(P)
+L={n:rd('G_'+n) for n in 'arch bottle_bottom bottle_middle bottle_top cave_painting copper_coin corner_cabinet crown diorama_agriculture diorama_cambrian diorama_dinosaur diorama_oxygen double_cabinet flag flying_machine gold_coin knife_coin left_lamp long_display microscope mona_lisa paper_money shell telescope test_tube_shelf thinker top_lights warfare work_table'.split()}
+_c=np.zeros(SH,np.uint8); cv2.fillPoly(_c,[np.int32([(1680,409),(1686,409),(1688,421),(1696,426),(1699,434),(1696,444),(1699,456),(1667,456),(1670,444),(1667,434),(1671,426),(1678,421)])],255); CR=(cv2.GaussianBlur((_c/255.).astype(np.float32),(0,0),.7)*ALP('crown')).astype(np.float32); _t=L['telescope']; _p=np.zeros(SH,np.uint8); cv2.fillPoly(_p,[np.int32([(1722,533),(1730,527),(1741,528),(1745,536),(1757,547),(1759,565),(1752,572),(1760,582),(1758,598),(1722,600),(1727,585),(1718,570),(1720,563),(1732,553),(1724,547)])],255); TH=cv2.GaussianBlur((_p/255.).astype(np.float32),(0,0),.8)
+_w=L['warfare']; _f=np.load('gallery_truth.npz')['a'].astype(np.float32); _w[500:598,1524:1603,:3]=_f[500:598,1524:1603]; _w[500:598,1524:1603,3]=255
+def pictures():
+    bg=rd('G_bg').copy(); cov=np.zeros(SH,np.uint8); ROPE=np.zeros(SH,np.float32); ROPE[:180]=np.isin(np.arange(1774),np.concatenate([np.arange(c-9,c+10) for c in(877,923,1032,1080)]))
+    for n,i in L.items(): cov|=(i[...,3]>25).astype(np.uint8)
+    full=np.load('gallery_truth.npz')['a'].astype(np.float32); cov=cv2.dilate(cov,np.ones((3,3),np.uint8)); one=np.ones(SH,np.float32); vis=1-cov.astype(np.float32); im={}
+    solid=cv2.dilate(cov,np.ones((3,3),np.uint8)); im['bg']=(full,one); w=vis.copy(); w[:112]=1; w[0:760,0:236]*=1; im['wallb']=(full,cv2.erode(w,np.ones((3,3)))); im['floorb']=(full,cv2.erode(vis,np.ones((3,3)))); im['ceilb']=(full,cv2.erode(vis*(1-ROPE),np.ones((3,3)))); h_=np.zeros(SH,np.uint8); cv2.fillPoly(h_,[np.int32([(37,733),(37,300),(46,240),(60,202),(82,166),(98,153),(109,178),(119,214),(124,256),(123,300),(123,682)])],1); im['hall']=(full,h_.astype(np.float32)); im['shell']=im['bg']; im['ropes']=(full,one)
+    cov2=cov.copy(); cov2[568:645,424:503]=0; vis=1-cov2.astype(np.float32); im['wallb']=(full,im['wallb'][1]*(1-ROPE))
+    for k in('wallb','floorb'): a=im[k][1].copy(); a[568:645,424:503]=1; im[k]=(full,a)
+    for n,i in L.items():
+        same=np.abs(i[...,:3]-full).max(-1)<34; same&=cv2.dilate(sum((q[...,3]>25).astype(np.uint8) for z,q in L.items() if z!=n).clip(0,1),np.ones((5,5),np.uint8))==0; j=i.copy(); g=cv2.GaussianBlur((same&(i[...,3]>200)).astype(np.float32),(0,0),1.2)[...,None]; j[...,:3]=i[...,:3]*(1-g)+full*g; im[n]=source(j,i[...,3]>140,4,False)
+    i=L['top_lights']; m=i[...,3]>140; X=np.arange(1774)
+    for c in(681.5,766.5,849.5,929,1006.5,1085.5): m=m&(np.abs(X-c)>13)[None]
+    im['rail']=source(i,m,4,False); w=L['warfare']; im['warfare']=source(w,w[...,3]>140,4,False)
+    return im,full
+def build(): geo.C.clear(); shell(); arch(); flag(); table(); wallshelf(); longcab(); tanks(); bigcab(); pics(); lights(); corner(); flying(); return geo.C
+if __name__=='__main__':
+    t0=time.time(); dens=float(sys.argv[1]) if len(sys.argv)>1 else 200; C=list(build()); im,full=pictures(); print('面片',len(C),round(time.time()-t0,1),'s'); wood=mkwood(); TL=dict(wood=wood,brass=mkbrass(),plaster=tile(full,440,140,600,290,1.6),floor=tile(full,300,700,900,860,1.5))
+    for c in C:
+        if c.get('wall') is None: c.pop('wall',None)
+    BASE['plaster']=(38,30,18); BASE['floor']=(62,34,12); B=Brush(C,(0,-CD,CZ),art,im,TL,{},dens); B.run(); print('上色',round(time.time()-t0,1),'s'); A=bleed(layout(C)); print('贴图',A.shape); cv2.imwrite('gal.png',cv2.cvtColor(A,cv2.COLOR_RGBA2BGRA)); ps=[];uv=[];hm=[];hd=[];ix={};n=0
+    for c in C:
+        c=refine(c,.2); P=c['P'].reshape(-1,3); H=c['H'].reshape(-1,2) if 'H' in c else proj(P); ps.append(P); uv.append(uvs(c,A.shape[1],A.shape[0])); hm.append(H); hd.append(P[:,1]+CD+c.get('hb',0)); t=tris(c,n); q=t-n; fn=np.cross(P[q[:,1]]-P[q[:,0]],P[q[:,2]]-P[q[:,0]]); nn=c['N'].reshape(-1,3)[q].sum(1)
+        if (fn*nn).sum()<0: t=t[:,::-1]
+        ix.setdefault(c.get('wall','free'),[]).append(t.reshape(-1)); n+=len(P)
+    np.savez('gal.npz',ps=np.concatenate(ps).astype(np.float32),uv=np.concatenate(uv).astype(np.float32),hm=np.concatenate(hm).astype(np.float32),hd=np.concatenate(hd).astype(np.float32),names=list(ix),**{'ix_'+k:np.concatenate(v).astype(np.uint32) for k,v in ix.items()}); json.dump(dict(back=dict(p=[0,0,0],n=[0,-1,0]),left=dict(p=[XL,0,0],n=[1,0,0]),right=dict(p=[XR,0,0],n=[-1,0,0]),ceil=dict(p=[0,0,HR+.3],n=[0,0,-1])),open('gal.json','w')); print('顶点',n,{k:len(np.concatenate(v))//3 for k,v in ix.items()},round(time.time()-t0,1),'s')

@@ -4,7 +4,7 @@
   const tex = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); t.flipY = false; t.premultiplyAlpha = false; t.needsUpdate = true; ok(t); }; i.onerror = no; i.src = src; });
   const U = { k: { value: 1 }, hs: { value: new T.Vector4() } }, sc = new T.Scene(), groups = [];
   // 正对时每个点回到它在原图里的位置（k=1），转开后是真实透视（k=0）
-  const mat = (map, side, blend) => new T.ShaderMaterial({ side, transparent: !!blend, depthWrite: !blend, uniforms: { map: { value: map }, k: U.k, hs: U.hs }, vertexShader: 'attribute vec2 home;attribute float hd;uniform float k;uniform vec4 hs;varying vec2 v;void main(){v=uv;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 h=(home-hs.xy)*hs.zw;p.xy=mix(p.xy,h*p.w,k);float d=max(.3,mix(p.w,hd,k));p.z=(projectionMatrix[3][2]/d-projectionMatrix[2][2])*p.w;gl_Position=p;}', fragmentShader: 'uniform sampler2D map;varying vec2 v;void main(){vec4 c=texture2D(map,v);' + (blend ? '' : 'if(c.a<.5)discard;c.a=1.;') + 'gl_FragColor=c;}' });
+  const mat = (map, side, blend) => new T.ShaderMaterial({ side, transparent: !!blend, depthWrite: !blend, uniforms: { map: { value: map }, k: U.k, hs: U.hs }, vertexShader: 'attribute vec2 home;attribute float hd;uniform float k;uniform vec4 hs;varying vec2 v;void main(){v=uv;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 h=(home-hs.xy)*hs.zw;p.xy=mix(p.xy,h*p.w,k);float d=max(.3,mix(p.w,hd,k));p.z=(projectionMatrix[3][2]/d-projectionMatrix[2][2])*p.w;gl_Position=p;}', fragmentShader: 'uniform sampler2D map;varying vec2 v;void main(){vec4 c=texture2D(map,v);' + (blend ? '' : 'if(c.a<.5)discard;c.a=1.;') + (S.gam ? 'c.rgb=pow(c.rgb,vec3(' + S.gam.toFixed(3) + '));' : '') + 'gl_FragColor=c;}' });
   const ts = {}; await Promise.all(Object.keys(DATA.tex).map(async k => ts[k] = await tex(DATA.tex[k])));
   const un = (b, lo, hi, m) => { const q = new Uint16Array(buf(b)), o = new Float32Array(q.length); for (let i = 0; i < q.length; i++) o[i] = lo[i % m] + q[i] / 65535 * (hi[i % m] - lo[i % m]); return o; };
   for (const M of DATA.mesh) {
@@ -12,11 +12,11 @@
     const pa = new T.BufferAttribute(p, 3), ua = new T.BufferAttribute(un(M.uv, [0, 0], [1, 1], 2), 2), ha = new T.BufferAttribute(un(M.hm, M.hlo, M.hhi, 2), 2), hd = new T.BufferAttribute(new Float32Array(buf(M.hd)), 1);
     for (const n in M.idx) { const g = new T.BufferGeometry(); g.setAttribute('position', pa); g.setAttribute('uv', ua); g.setAttribute('home', ha); g.setAttribute('hd', hd); g.setIndex(new T.BufferAttribute(new Uint32Array(buf(M.idx[n])), 1)); const w = S.walls[n], o = new T.Mesh(g, mat(ts[M.tex], w || M.one ? T.FrontSide : T.DoubleSide, M.blend)); o.frustumCulled = false; o.renderOrder = M.blend ? 2 : 1; sc.add(o); if (w) groups.push({ o, p: new T.Vector3(w.p[0], w.p[2], -w.p[1]), n: new T.Vector3(w.n[0], w.n[2], -w.n[1]) }); }
   }
-  const c = S.cam, HOME = { t: [c.t[0], c.t[2], -c.t[1]], d: c.d, az: c.az, el: c.el, f: c.f, off: [0, 0], h: 1, box: [941, 1672], ctr: [470.5, 836] };
+  const c = S.cam, HOME = { t: [c.t[0], c.t[2], -c.t[1]], d: c.d, az: c.az, el: c.el, f: c.f, off: [0, 0], h: 1, box: c.box || [941, 1672], ctr: c.ctr || [470.5, 836] }, tall = innerWidth < innerHeight; if (tall && c.boxp) { HOME.box = c.boxp; HOME.ctr = c.ctrp; }
   const F = {}; for (const k in S.focus) { const f = S.focus[k]; F[k] = { ...f, t: [f.t[0], f.t[2], -f.t[1]], h: 0 }; } F.all = HOME;
   // 状态：看哪里 t、多远 d、角度 az/el、像素焦距 f（对应 box 框住的范围）、画面平移 off、缩放 z
   const cam = new T.PerspectiveCamera(30, 1, .25, 60), s = { ...HOME, t: [...HOME.t], off: [0, 0], z: 1 }; let goal = null, vaz = 0, vel = 0, need = true, vw = 1, vh = 1;
-  const fit = () => (vw / vh > s.box[0] / s.box[1] ? vh / s.box[1] : vw / s.box[0]) * (s.h > .5 && vw < vh ? Math.max(1, Math.min(1.12, Math.max(vw / s.box[0], vh / s.box[1]) / Math.min(vw / s.box[0], vh / s.box[1]))) : 1) / s.z;
+  const fit = () => (vw / vh > s.box[0] / s.box[1] ? vh / s.box[1] : vw / s.box[0]) * (s.h > .5 && vw < vh && !c.boxp ? Math.max(1, Math.min(1.12, Math.max(vw / s.box[0], vh / s.box[1]) / Math.min(vw / s.box[0], vh / s.box[1]))) : 1) / s.z;
   const smooth = x => x * x * (3 - 2 * x), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   function place() {
     const q = fit(), a = s.az, e = s.el, ce = Math.cos(e), n = .25; cam.position.set(s.t[0] + s.d * ce * Math.sin(a), s.t[1] + s.d * Math.sin(e), s.t[2] + s.d * ce * Math.cos(a)); cam.lookAt(...s.t); cam.updateMatrixWorld();
