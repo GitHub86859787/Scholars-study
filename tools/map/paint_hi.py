@@ -3,6 +3,7 @@ import numpy as np, math, json, pickle, cv2
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 import geo2; from geo2 import *
+import biome
 from concurrent.futures import ThreadPoolExecutor
 Q=2; W,H=geo2.W*Q,geo2.H*Q; f32=np.float32
 def G(a,s): return cv2.GaussianBlur(a.astype(f32),(0,0),s)
@@ -36,6 +37,10 @@ sea=np.exp(-(ds/(30*F))**1.15)*.66*~land; im=mix(im,C('a39878')*lum+tex*1.05,sea
 wv=np.sin((yy/Q+up('n1')*2.2+fine*.35)*2*math.pi/(3.0*F)); im=mix(im,C('5b5542'),np.clip(wv-.4,0,1)*np.exp(-ds/(26*F))*.36*~land*edge)
 im*=1-(np.exp(-ds/(4.0*F))*.30*~land*edge)[...,None]
 c=up('cbase'); icef=G(ice,1.6)
+BI=biome.build(LO,LA,up('n1',cv2.INTER_LINEAR),Q)
+lut=np.zeros((11,3),f32)
+for k_,v_ in biome.TINT.items(): lut[k_]=C(v_)
+tn=cv2.GaussianBlur(cv2.resize(lut[BI],(W//4,H//4),interpolation=cv2.INTER_AREA),(0,0),4); c=mix(c,cv2.resize(tn,(W,H)),np.full((H,W),.62,f32))
 c=mix(c,C('e2c68f'),icef*.96)
 gx=cv2.Sobel(E,cv2.CV_32F,1,0,ksize=3)/8; gy=cv2.Sobel(E,cv2.CV_32F,0,1,ksize=3)/8
 sh=np.tanh((gx+gy)/120)*(1-icef); c=c*(1+sh[...,None]*.26)
@@ -53,11 +58,14 @@ for ft in json.load(open('ne/ne_50m_rivers_lake_centerlines.json'))['features']:
             if p[:,0].max()>0 and p[:,0].min()<W*8: cv2.polylines(rv,[p],False,255,2 if rk<=4 else 1,cv2.LINE_AA,3)
 for ft in json.load(open('ne/ne_50m_lakes.json'))['features']:
     g=ft['geometry']; pr=ft['properties']
-    if 'Reservoir' in str(pr.get('featurecla')) or 'Caspian' in str(pr.get('name')): continue
+    if 'Reservoir' in str(pr.get('featurecla')) or any(n_ in str(pr.get('name')) for n_ in ('Caspian','Victoria','Chad','Great Salt','Aral','Utah')): continue
     for pg in ([g['coordinates']] if g['type']=='Polygon' else g['coordinates']):
         for off in (0,360):
             p=P(pg[0],off)
             if p[:,0].max()>0 and p[:,0].min()<W*8: cv2.fillPoly(lk,[p],255,cv2.LINE_AA,3)
+for cx,cy,rx,ry in ((-113.2,40.4,1.5,2.0),(139.5,-12.3,2.6,1.7)):   # 当时的大湖：邦纳维尔湖、卡奔塔利亚湖
+    t_=np.linspace(0,2*math.pi,40); w_=1+.16*np.sin(3*t_+cx)+.1*np.sin(5*t_)
+    cv2.fillPoly(lk,[P([(cx+rx*a_*np.cos(b_),cy+ry*a_*np.sin(b_)) for a_,b_ in zip(w_,t_)],0)],255,cv2.LINE_AA,3)
 ok=(land&(sice<-2)&(dl>.8)).astype(f32)*edge
 im=mix(im,C('5f6a5c'),rv.astype(f32)/255*ok*.72)
 lf=lk.astype(f32)/255*ok; im=mix(im,C('8f8c72'),lf*.9); le=np.hypot(cv2.Sobel(lf,cv2.CV_32F,1,0),cv2.Sobel(lf,cv2.CV_32F,0,1))/4; im=mix(im,C('49331a'),np.clip(le,0,1)*.7)
@@ -68,6 +76,8 @@ for t,p,fl,w in pickle.load(open('ops.pkl','rb')):
     if t=='p': D.polygon(p,fill=fl)
     else: D.line(p,fill=fl,width=max(2,round(w*1.35)))
 A=np.asarray(L.resize((W,H),Image.BOX)).astype(f32)/255; del L
+mt=cv2.GaussianBlur((A[...,3]>.2).astype(f32),(0,0),2.5)
+v=biome.glyphs(BI,land&(sice<-8)&(dl>5)&(edge>.8)&(mt<.08)&(rv==0)&(lk==0),E); im=mix(im,v[...,:3]*(lum*.6+.4),v[...,3]*.86)
 a=A[...,3]*edge*.80*G(cv2.erode(land.astype(np.uint8),np.ones((5,5),np.uint8)),1)
 im=mix(im,A[...,:3]*(lum*.6+.4)*(1+sh[...,None]*.12)+tex*.8,a)
 sd=G(np.where(land,dl,-ds),1.0); ln=lambda c0,w_: np.clip(1-np.abs(sd-c0)/w_,0,1)

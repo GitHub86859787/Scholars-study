@@ -28,4 +28,5 @@
 3. `sed 's#src=p_base.png style="#src=p_hi.png width=2172 height=1629 style="#' map2.html > map3.html && node shot3.js`
 4. `python labels.py` 输出放大后显示的地名 `labels.json`，对应 `history.html` 里的 `eraDetail`
 
-河流、湖泊是今天的位置，冰盖下的不画。
+河流、湖泊是今天的位置，冰盖下的不画。另手工加了当时的邦纳维尔湖与卡奔塔利亚湖。
+植被分区在 `biome.py`，依据通行的末次冰盛期重建手工近似；环境说明在 `labels.py`，不写当时不存在的地名。
