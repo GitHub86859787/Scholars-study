@@ -6,20 +6,22 @@ NEW={'PAK':('巴基斯坦','印度河流域的人口大国，1947年与印度分
 BIG={'RUS':22,'CHN':21,'USA':20,'CAN':19,'BRA':19,'AUS':19,'IND':16,'KAZ':13,'ARG':12,'MNG':12,'DZA':12,'GRL':14,'MEX':12,'IDN':12,'SAU':12,'IRN':11,'LBY':11,'SDN':11,'COD':11,'ZAF':11,'EGY':11,'PER':10.5,'COL':10.5,'JPN':12,'TCD':10.5,'NER':10.5,'MLI':10.5,'ETH':10.5,'AGO':10.5,'TUR':10.5}
 AT={'JPN':(145,35),'IDN':(105,-11.5),'USA':(-99,40.5),'CAN':(-108,57.5),'RUS':(100,63),'CHN':(103,35),'GRL':(-41,72)}
 SHORT={'CHN':'China','USA':'United States','COD':'DR Congo'}
+from more_modern import NEW2,DOT
+NEW.update(NEW2)
 def ents():
     s=open('base.html',encoding='utf8').read(); s=s[s.index('  modern: ['):s.index('const eraDetail')]
     old={}
     for i,n,d in re.findall(r"id:'(\w+)', name:'([^']*)'.*?desc:'([^']*)'",s): old.setdefault(i,(n,d))
     rev={v:k for k,v in ID.items()}; o=[]
-    ex={'china':[c['geometry'] for c in nemask.CO if c['properties']['ADM0_A3'] in('TWN','HKG','MAC')]}
+    ex={'china':[c['geometry'] for c in nemask.CO if c['properties']['ADM0_A3'] in('TWN','HKG','MAC')],'cyp':[c['geometry'] for c in nemask.CO if c['properties']['ADM0_A3']=='CYN'],'som':[c['geometry'] for c in nemask.CO if c['properties']['ADM0_A3']=='SOL']}
     D={'argentina':'探戈与潘帕斯之国，农业出口大国，经济起伏剧烈。','nigeria':'非洲人口最多的国家，石油大国，电影业“诺莱坞”产量惊人。'}
     for c in sorted(nemask.CO,key=lambda c:-c['properties'].get('POP_EST',0) if 0 else c['properties']['ADM0_A3']):
         p=c['properties']; a=p['ADM0_A3']
-        if a in('ATA','TWN','HKG','MAC'): continue
+        if a in('ATA','TWN','HKG','MAC','CYN','SOL'): continue
         col=FIX.get(a) or PAL.get(p.get('MAPCOLOR7',1),'olive')
         if a in rev: i=rev[a]; zh,d=old[i]; d=D.get(i,d)
         elif a in NEW: i=a.lower(); zh,d=NEW[a]
         else: i='~'+a.lower(); zh,d='',''
         zh='阿根廷' if a=='ARG' else zh
-        o.append((i,zh,SHORT.get(a,p['NAME_EN']),col,'s',BIG.get(a,0),None,d,AT.get(a),[c['geometry']]+ex.get(i,[])))
+        o.append((i,zh,SHORT.get(a,p['NAME_EN']),col,'s',BIG.get(a,0),None,d,AT.get(a) or DOT.get(a),[c['geometry']]+ex.get(i,[]),DOT.get(a)))
     o.sort(key=lambda e:e[0]=='singapore'); return o

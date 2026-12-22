@@ -3,7 +3,7 @@
 // 新增页面或图片后，把文件名加进 PRECACHE_URLS，并把 CACHE_VERSION 的数字加一。
 
 const CACHE_PREFIX = 'scholars-study-';
-const CACHE_VERSION = CACHE_PREFIX + 'v3';
+const CACHE_VERSION = CACHE_PREFIX + 'v4';
 const PRECACHE_URLS = [
   './',
   'index.html',

@@ -1,5 +1,5 @@
 # 每个时期：图上文字(html) + 放大后的文字 + 热点数据
-import json,sys,re
+import json,sys,re,math
 from geo2 import *
 from eras_b import ERAS
 from layers import LAY
@@ -10,16 +10,29 @@ NAT='''喜马拉雅山脉 83 28 3.4 m -9999|天山 79 42.6 3.6 m -9999|阿尔泰
 def main(era):
     D=json.load(open(f'era/{era}.json')); ER=ERAS[era]; year=ER['year']
     if era=='modern': from modern import ents; ents=ents()
-    else: ents=ER['ents']
-    pos={}; big=[]; svg=''; path=''; Hs=[]; lab=[]
+    else:
+        import more_eras; ents=ER['ents']+more_eras.get(era)
+    D['pos']={k:v for k,v in D['pos'].items() if min(v)>0}   # 只有几个像素的小岛算不出中心，改用坐标
+    NODE=[]; pos={}; big=[]; svg=''; path=''; Hs=[]; lab=[]
     for e in ents:
         i,zh,en,_,kind,sz,_,desc,at=e[:9]
-        if i in D['hs'] and D['hs'][i] and not i.startswith('~'): Hs.append((i,zh,desc,None,D['hs'][i],en))
-        at=AT.get(era,{}).get(i,at); p=X(*at) if at else D['pos'].get(i)
+        at=AT.get(era,{}).get(i,at); dot=e[10] if len(e)>10 else None
+        p=X(*at) if at else D['pos'].get(i) or (X(*dot) if dot else None)
+        if zh and kind!='h' and p: NODE.append((i,X(*dot) if dot and (era=='modern' or i not in D['pos']) else D['pos'].get(i,p)))
+        if not i.startswith('~') and zh and (D['hs'].get(i) or p): Hs.append((i,zh,desc,None,list(D['hs'].get(i) or []),en))
         if zh=='乌思藏（帕竹政权）': pass
         if not p or not zh: continue
         if sz: zs_=zh.split('（')[0] if len(zh)>7 else zh; svg+=T(p[0],p[1],zs_,en,sz,'p' if kind=='p' else ''); big.append((p[0],p[1],max(len(zs_)*1.14,len(en)*.36),sz)); lab.append([zs_,round(p[0]/1448*100,2),round(p[1]/1086*100,2),1.2,'S',sz])
-        else: lab.append([zh,round(p[0]/1448*100,2),round((p[1])/1086*100,2),3.2,'s'])
+        else: lab.append([zh.split('（')[0],round(p[0]/1448*100,2),round((p[1])/1086*100,2),3.2,'t' if dot and era=='modern' else 's'])
+    # 小国：至少给一个手指点得到的圆，放在最上层；圆的大小不侵占邻国
+    P_=dict(NODE); tiny=[]
+    for k,h in enumerate(Hs):
+        if h[0] not in P_: continue
+        xs=[q[0]*14.48 for r in h[4] for q in r]; ys=[q[1]*10.86 for r in h[4] for q in r]
+        if xs and max(xs)-min(xs)>14 and max(ys)-min(ys)>10: continue
+        x,y=P_[h[0]]; dm=min([99]+[max(abs(x-u),abs(y-v)) for j,(u,v) in P_.items() if j!=h[0]]); r=max(1.3,min(5.5,dm*.5)); tiny.append(k)
+        h[4].append([(round((x+r*math.cos(t*math.pi/6))/14.48,2),round((y+r*math.sin(t*math.pi/6))/10.86,2)) for t in range(12)])
+    Hs=[h for k,h in enumerate(Hs) if k not in tiny]+[Hs[k] for k in tiny]
     for n,zh,en,L,desc,at in ER.get('routes',[]):
         for q in L: path+='<path class=r d="M'+'L'.join('%.1f,%.1f'%tuple(v) for v in page2.cr([xy(*a) for a in q],10))+'"/>'
         import cv2; m=np.zeros((H,W),np.uint8)
@@ -50,38 +63,66 @@ def main(era):
     for it in NAT.split('|'):
         n,lo,la,z,k,y0=it.split()
         if year>=int(y0) and n not in have: lab.append([n,*pt(float(lo),float(la)),float(z),k])
-    q=390/1448; zs=[round(1.2+.2*i,1) for i in range(35)]; CAP=14
+    q=390/1448; zs=[round(1.2+.2*i,1) for i in range(55)]; ZM=zs[-1]; CAP=14
     def bx_(a,z):
         x,y=a[1]/100*390*z,a[2]/100*292.5*z
         if a[4]=='S': t=min(CAP,a[5]*q*z); return x,y,len(a[0])*t*1.1/2,t*.56
         w,h=len(a[0])*{'e':13,'s':12.6}.get(a[4],11.9)/2,6.5
-        if a[4][0]=='c': w=len(a[0])*10.6/2; h=6; dx,dy={'c':(0,9),'cu':(0,-9),'cr':(w+5,0),'cl':(-w-5,0)}[a[4]]; return x+dx*.85,y+dy*.7,w+abs(dx and 4),h+(3 if dy else 0)
+        if a[4][0] in 'ct': w=len(a[0])*(11.6 if a[4][-1]=='t' else 10.6)/2; h=6; dx,dy={'c':(0,9),'cu':(0,-9),'cr':(w+5,0),'cl':(-w-5,0),'t':(0,9),'clu':(-w-5,-9),'cld':(-w-5,9),'cru':(w+5,-9),'crd':(w+5,9)}[a[4].split()[0]]; return x+dx,y+dy*.7,w+(2 if dx else 0),h+(3 if dy and not dx else 0)
         if a[4]=='e' and z>=a[6]: L=a[5].split('\n'); w=max(w,max(map(len,L))*9.6/2); h=7+len(L)*6.5; y+=len(L)*6.5
         return x,y,w,h
-    hit=lambda a,b:a[2]+b[2]-abs(a[0]-b[0])>0 and a[3]+b[3]-abs(a[1]-b[1])>0
-    done=[a for a in lab if a[4]=='S']
-    def first(a,i,st):       # 从 st 起，之后一直不与别的字相碰的最小倍数
-        old=a[i]; z=7.6
-        a[i]=st if i==3 else st; ok=None
-        for z in reversed([v for v in zs if v>=st]):
-            a[i]=z
-            if any(z>=b[3] and hit(bx_(a,z),bx_(b,z)) for b in done if b is not a): break
-            ok=z
-        a[i]=ok if ok and ok<=7.4 else old; return ok if ok and ok<=7.4 else None
-    lost=[]
-    NUD=[(0,0),(0,-1),(0,1),(-1.2,0),(1.2,0),(-1.2,-1.2),(1.2,1.2),(0,-2),(0,2),(-2.4,0),(2.4,0)]
-    for K in ('s','c','e','mw'):
-        for a in sorted([a for a in lab if a[4] in K],key=lambda a:a[3]):
-            if K=='e': a.append(99)
-            x0,y0,z0=a[1:4]; best=None
-            for v in (('c','cr','cl','cu') if K=='c' else NUD):
-                if K=='c': a[4]=v
-                else: k_=.45 if K=='s' else .8 if K=='mw' else 1.3; a[1]=round(x0+v[0]*k_,2); a[2]=round(y0+v[1]*k_,2)
-                a[3]=z0; t=first(a,3,z0)
-                if t and (best is None or t<best[0]-.3): best=(t,a[1],a[2],a[4])
-                if best and best[0]<=z0: break
-            if best: a[3],a[1],a[2],a[4]=best; done.append(a)
-            else: lost.append(a[0])
+    hit0=lambda a,b:a[2]+b[2]-abs(a[0]-b[0])>0 and a[3]+b[3]-abs(a[1]-b[1])>0
+    import cv2
+    RG={h[1].split('（')[0]:[np.array(r,np.float32) for r in D['hs'].get(h[0]) or []] for h in Hs if h[3] is None and h[4]}
+    own=lambda a:any(cv2.pointPolygonTest(r,(a[1],a[2]),False)>=0 for r in RG.get(a[0],[]))
+    # 排不下的国名提到最前面重排，直到每个国名都有位置
+    FORCE={'圣基茨和尼维斯':'cl','安提瓜和巴布达':'cr','多米尼克':'clu','圣卢西亚':'clu','圣文森特和格林纳丁斯':'cld','巴巴多斯':'cr','格林纳达':'cld','梵蒂冈':'cr'} if era=='modern' else {}
+    import copy; lab0=copy.deepcopy(lab); PRI={n:1 for n in FORCE}; KEY={'君士坦丁堡','德里','巴黎','洛邑','特诺奇蒂特兰','柏林','郢'}; best_=None; import random; rnd=random.Random(7)
+    pol={a[0] for a in lab if a[4] in('s','t')}
+    for tr in range(24):
+        lab=copy.deepcopy(lab0)
+        for a in lab:
+            if a[4]=='s' and PRI.get(a[0],0)>=4: a[4]='t'      # 屡次排不下的，直接用圆点引出并优先排
+        done=[a for a in lab if a[4]=='S']
+        # 圆点也算占位：别的字不能压在点上
+        dotb=lambda a,z:(a[1]/100*390*z,a[2]/100*292.5*z,1.6,1.6) if a[4][0] in 'ct' else None
+        def clash(a,b,z):
+            if abs(a[1]-b[1])*3.9*z>150 or abs(a[2]-b[2])*2.925*z>60: return False   # 离得远，不必细算
+            A,B=bx_(a,z),bx_(b,z); p,q_=dotb(a,z),dotb(b,z)
+            return hit0(A,B) or (q_ and hit0(A,q_)) or (p and hit0(p,B))
+        def first(a,i,st,done_=None):       # 从 st 起，之后一直不与别的字相碰的最小倍数
+            old=a[i]
+            a[i]=st if i==3 else st; ok=None
+            for z in reversed([v for v in zs if v>=st]):
+                a[i]=z
+                if any(z>=b[3] and clash(a,b,z) for b in done if b is not a): break
+                ok=z
+            a[i]=ok if ok and ok<=ZM-.6 else old; return ok if ok and ok<=ZM-.6 else None
+        lost=[]
+        NUD=[(0,0),(-.5,0),(.5,0),(0,-.5),(0,.5),(0,-1),(0,1),(-1.2,0),(1.2,0),(-1.2,-1.2),(1.2,1.2),(0,-2),(0,2),(-2.4,0),(2.4,0)]
+        for K in ('C','t','s','T','c','e','mw'):
+            if K=='T':                      # 名字放不进国土的，改用圆点引出
+                for a in lab:
+                    if a[0] in lost: a[4]='T'
+                lost=[]
+            for a in sorted([a for a in lab if (a[4]=='c' and a[0] in KEY if K=='C' else a[4] in K and not any(a is b for b in done))],key=lambda a:(-PRI.get(a[0],0),a[3])):
+                if K=='e': a.append(99)
+                x0,y0,z0=a[1:4]; best=None
+                for v in (FORCE[a[0]]+' t',) if a[0] in FORCE and K in 'tT' else (('c','cr','cl','cu') if K in 'cC' else ('c t','cr t','cl t','cu t','clu t','cld t','cru t','crd t') if K in 'tT' else NUD):
+                    if K in 'cCtT': a[4]=v
+                    else: k_=.45 if K=='s' else .8 if K=='mw' else 1.3; a[1]=round(x0+v[0]*k_,2); a[2]=round(y0+v[1]*k_,2)
+                    if K=='s' and v!=(0,0) and not own(a): continue      # 名字不能挪到别国境内
+                    a[3]=z0; t=first(a,3,z0)
+                    if t and (best is None or t<best[0]-.3): best=(t,a[1],a[2],a[4])
+                    if a[0] in FORCE and best: break
+                    if best and best[0]<=z0: break
+                if best: a[3],a[1],a[2],a[4]=best; done.append(a)
+                else: a[1],a[2],a[3]=x0,y0,z0; lost.append(a[0])
+        L_=[n for n in lost if n in pol]
+        if best_ is None or (len(L_),len(lost))<best_[0]: best_=((len(L_),len(lost)),done,lost)
+        if not L_: break
+        for n in L_: PRI[n]=PRI.get(n,0)+rnd.choice((1,2,3))
+    _,done,lost=best_
     for a in done:
         if a[4]=='e' and not first(a,6,max(3.0,a[3])): a[6]=99; lost.append('说明:'+a[0])
     bl=[]

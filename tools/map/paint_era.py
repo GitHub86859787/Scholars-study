@@ -1,4 +1,5 @@
 # 历史时期各图：同一张今日海岸线的羊皮纸底图，叠加各时期的植被、农田、湖泊河道与疆界
+import more_eras
 import numpy as np, math, json, pickle, cv2, sys, os
 from PIL import Image, ImageDraw
 import geo2; from geo2 import *
@@ -74,7 +75,7 @@ def water(year):
     return rv,lk
 def entities(era):
     e=ERAS[era]
-    if era!='modern': return e['ents']
+    if era!='modern': return e['ents']+more_eras.get(era)
     from modern import ents; return ents()
 def wm(polys,amp,geom=None):
     m=np.zeros((H,W),np.uint8)
@@ -99,7 +100,10 @@ def paint(era):
     year=ERAS[era]['year']; ents=entities(era)
     ID=np.zeros((H,W),np.int16); hs={}; pos={}
     for i,e in enumerate(ents,1):
-        m=wm(e[6],3.6,e[9] if len(e)>9 else None)&land
+        m=wm(e[6],3.6 if e[0] not in more_eras.NEWIDS else 2,e[9] if len(e)>9 else None)&land; full=m.sum()
+        if e[0] in more_eras.NEWIDS and e[0] not in more_eras.OVER:
+            m&=ID==0
+            if m.sum()<.5*full: print(era,'被盖',e[0],round(m.sum()/max(full,1),2))
         if e[4]!='h': ID[m]=i
         else: hs[e[0]]=rings(m)
     ID=np.where(ice&(LA<-60),0,ID)

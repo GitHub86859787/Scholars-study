@@ -18,3 +18,6 @@ AT['1800ce'].update(british_india=(89,8.6),persia_1800=(52.5,33),durrani=(67.5,3
 AT['500bce'].update(gaul=(1,50.6))
 AT['1000ce'].update(abbasid=(48.5,30.4),ghaznavid=(67.5,34.6))
 AT['1400ce'].update(france=(-11,46.2),holy_roman=(11,50.6),lithuania=(31,53.6))
+AT['500bce'].update(carthage=(-3,29.6))
+AT['modern'].update(italy=(9.3,45.1))
+AT['modern'].update(dom=(-70.3,19.4))

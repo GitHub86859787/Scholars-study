@@ -23,6 +23,7 @@ if k>0: blk=blk[:k].rstrip(',')
 for e in E: blk+=f",\n  {js(e)}: {{ src: 'images/map_{e}_detail.jpg', labels: [\n"+',\n'.join('    '+js(l) for l in D[e]['labels'])+'\n  ] }'
 s=s[:a]+blk+s[b:]
 # 页面逻辑
+r("return eraDetail[currentEraId] ? 8 : 5;","return currentEraId.startsWith('prehistoric') ? (eraDetail[currentEraId] ? 8 : 5) : 12; /* 小国多，要放得更大才排得下 */")
 r("  const info = regionDetails[regionId];\n","  // 各时期用自己的说明，避免把后世的内容写进早期地图；史前沿用 regionDetails\n  const spot = (hotspotsData[currentEraId] || []).find(h => h.id === regionId);\n  const info = spot && spot.en ? { title: spot.name, titleEn: spot.en, desc: spot.desc } : regionDetails[regionId];\n")
 r("      const pts = h.points.map(p => p.x + ',' + p.y).join(' ');\n","")
 a=s.index("      // Polygon hotspot\n"); b=s.index("      svg.appendChild(polygon);\n",a)+len("      svg.appendChild(polygon);\n")
@@ -37,7 +38,17 @@ s=s[:a]+'''      // Polygon hotspot（一个区域可由几块组成，例如本
       });
 '''+s[b:]
 r("  document.querySelectorAll('.hotspot').forEach(h => {\n    const isSelected","  document.querySelectorAll('.hotspot-poly').forEach(p => p.classList.toggle('selected', p.getAttribute('data-id') === regionId));\n  document.querySelectorAll('.hotspot').forEach(h => {\n    const isSelected")
-r(".geo-label.m { color:#5a2f12; }",'''.geo-label.S { font-size:14px; font-weight:700; color:#24150a; letter-spacing:0.1em; transform:translate(-50%,-50%) scale(calc(var(--inv) * var(--k, 1))); }
+r(".geo-label.m { color:#5a2f12; }",'''.geo-label.cru { transform:translate(-50%,-50%) scale(var(--inv)) translate(calc(50% + 5px),-6px); }
+.geo-label.crd { transform:translate(-50%,-50%) scale(var(--inv)) translate(calc(50% + 5px),6px); }
+.geo-label.clu { transform:translate(-50%,-50%) scale(var(--inv)) translate(calc(-50% - 5px),-6px); }
+.geo-label.cld { transform:translate(-50%,-50%) scale(var(--inv)) translate(calc(-50% - 5px),6px); }
+.geo-label.cru::before { left:-5px!important; top:calc(50% + 6px)!important; }
+.geo-label.crd::before { left:-5px!important; top:calc(50% - 6px)!important; }
+.geo-label.clu::before { left:calc(100% + 5px)!important; top:calc(50% + 6px)!important; }
+.geo-label.cld::before { left:calc(100% + 5px)!important; top:calc(50% - 6px)!important; }
+.geo-label.t { font-size:11px!important; font-weight:700; color:#33200f!important; letter-spacing:0.05em; }
+.geo-label.t::before { background:#f0d9a4!important; box-shadow:0 0 0 1.5px #5a2d14!important; }
+.geo-label.S { font-size:14px; font-weight:700; color:#24150a; letter-spacing:0.1em; transform:translate(-50%,-50%) scale(calc(var(--inv) * var(--k, 1))); }
 .geo-label.s { font-size:11.5px; font-weight:700; color:#33200f; }
 /* 城市：圆点在真实位置，文字放在下/上/右/左 */
 .geo-label[class*=" c"] { font-size:10px; letter-spacing:0.04em; color:#3b1d10; }
