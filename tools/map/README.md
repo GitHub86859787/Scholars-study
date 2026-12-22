@@ -12,3 +12,11 @@
    - `python hs.py`：输出网页点击区域 `hs.json`
 
 海岸线由真实高程推算；冰盖边界与气候配色是手工近似，迁徙路线与年代为示意。
+
+## 两个版本
+
+- **立体版（备用）**：上面的步骤，成品是 `images/map_prehistoric_3d.png`，点击区域在 `history.html` 的 `prehistoric_3d`。
+- **羊皮纸版（正在使用）**：成品是 `images/map_prehistoric.png`，点击区域在 `prehistoric`。
+  1. 准备好 `tiles/`，字体另需 `KaiB.ttf`（LXGW WenKai TC Bold）和 `EBG.ttf`（EB Garamond）
+  2. 取出最初的原图当纸张底：`git show cdbc807:images/map_prehistoric.png > orig.jpg`
+  3. `python paint.py && python page2.py && node shot2.js`，输出 `map2.png`；`python hs2.py` 输出点击区域
