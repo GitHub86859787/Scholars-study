@@ -24,7 +24,7 @@
 ## 书房（主界面用的版本）
 
 1. `posters.py`、`posters2.py`、`bookpages.py`、`covers.py`、`front.py`：墙上的图和便条、桌上的地图、地球仪、书页、三本书的封面、背后那面墙（书柜和橡木门），都是重新画的，放在 `study/`。纸的位置在 `wallitems.py`。
-2. 重描、补过细节的各层在 `rich/s_*.webp`（位置在 `rich/s_box.json`）。
+2. `art_civ.py` 改正文明图的两处错误；重描、补过细节的各层在 `rich/s_*.webp`（位置在 `rich/s_box.json`）。
 3. `python study.py room`，再 `python study.py item`（分开跑，省内存）→ `study/room、paper、item`。新画的内容会套上原图同一处的明暗和颜色。
 4. `python pubstudy.py` → 根目录 `room/study3d*`，连同每件东西的站位。
 5. 走动、点选在根目录 `walk3d.js`，两间房共用，各自的家具、边界写在 `SPEC` 里；加载失败会退回 `room3d.js` 的旧版。

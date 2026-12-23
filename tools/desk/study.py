@@ -112,7 +112,7 @@ def room(dens=400):
         n=c.get('poster')
         if not n: continue
         O=c['img'][...,:3].astype(np.float32); f={'civ1':'civ1b','civ2':'civ2','civ3':'civ3b'}.get(n); T=fitto(cv2.imread(f'rich/s_{f}.webp')[...,::-1] if f else rd4(f'w_{n}.png'),c); w=c['tw']; ti=n[0]=='t' or n in('c1','c2','c3')
-        if ti: q=int(max(1,c['th']/26)); k=cv2.getStructuringElement(2,(2*q+1,)*2); al=c['img'][...,3]; T=np.where((al>90)[...,None],T,cv2.dilate(T*(al>90)[...,None],k)); c['img'][...,3]=cv2.dilate(al,k)   # 标题描粗一点，远看不断笔
+        if ti: q=int(max(1,c['th']/62)); k=cv2.getStructuringElement(2,(2*q+1,)*2); al=c['img'][...,3]; T=np.where((al>90)[...,None],T,cv2.dilate(T*(al>90)[...,None],k)); c['img'][...,3]=cv2.dilate(al,k)   # 标题描粗一点，远看不断笔
         if n[0]=='t' or n in('c1','c2','c3'): c['img'][...,:3]=np.clip(T*np.clip((lambda q:q/q.max())(lum(O,w*.3).mean(2,keepdims=True)),.55,1)*(1. if n!='t_map' else .6),0,255)
         else: c['img'][...,:3]=relight(T,O,w*.32,lo=.2,hi_=1.6,tone=.9)
     dep=lambda c:proj(K,c['P'].reshape(-1,3))[:,2] if c.get('src')=='floor' or c['obj']=='armchair' else np.full(c['P'].shape[0]*c['P'].shape[1],-1.)
