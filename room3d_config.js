@@ -1,8 +1,9 @@
 // 立体房间的取景。box 是原图上的一块（左,上,右,下，像素），d 是那件东西离镜头的米数。
 // layers：点到这一层等于点到什么；其余位置沿用图片版的热区。lights：灯火（x,y,远近,光晕半径）。
 window.ROOM3D_CONFIG = {
+  ver: '2',   // 房间文件（room/*3d*、view_*）换过就加一，手机才会重新下载
   study: {
-    files: 5, depth: 5.6, sway: .62, fit: 'width',
+    files: 6, depth: 5.6, sway: .62, fit: 'width',
     views: {
       wall: { box: [30, 500, 372, 960], d: 6.4, label: '世界模型墙 · 点一张海报' },
       desk: { box: [165, 1035, 600, 1420], d: 3.8, label: '书桌' },

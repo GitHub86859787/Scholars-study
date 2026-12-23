@@ -52,6 +52,29 @@
   const inside = E => { S_.inside(E); E[1] = clamp(E[1], S_.low, S_.high); return E; };
 
   const VERT = 'attribute vec2 home; attribute float hd; uniform float k; uniform vec4 hs; varying vec2 v; varying vec2 hv; varying float wz; void main(){ v = uv; hv = home; wz = position.z; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); vec2 h = (home - hs.xy) * hs.zw; p.xy = mix(p.xy, h * p.w, k); float d = max(.3, mix(p.w, hd, k)); p.z = (projectionMatrix[3][2] / d - projectionMatrix[2][2]) * p.w; gl_Position = p; }';
+  // 书房的光：原画自带的灯火 ＋ 从花窗进来的天光、日光。玻璃的地方留空，透出后面那层天空
+  const GLASS = [.00048828, .57194852, .53735352, .6477317], WX = window.Weather;   // 花窗在贴图里的位置（tools/desk/glass.py 会打印）
+  const VERT2 = VERT.replace('varying float wz;', 'varying float wz; varying vec3 wp;').replace('wz = position.z;', 'wz = position.z; wp = position;');
+  const lit = win => 'uniform sampler2D map, glass, shade; uniform vec4 rect; uniform vec3 amb, win, sun, sd, eye; uniform float lamp; uniform mat4 sm; varying vec2 v; varying vec3 wp;' +
+    'float dep(vec2 p){ return dot(texture2D(shade, p), vec4(1., 1./255., 1./65025., 1./16581375.)); }' +
+    'void main(){ vec4 c = texture2D(map, v); if (c.a < .5) discard; vec3 b = pow(c.rgb, vec3(GAM)); float m = 0.;' +
+    (win ? 'vec2 g = (v - rect.xy) / (rect.zw - rect.xy); if (g.x > 0. && g.x < 1. && g.y > 0. && g.y < 1.) { m = smoothstep(.25, .75, texture2D(glass, g).r); float q = max(0., b.b - max(b.r, b.g * .92)); b -= vec3(-.25, .1, 1.) * q; }' : '') +
+    'vec3 dx = dFdx(wp), dy = dFdy(wp), N = normalize(cross(dx, dy) + 1e-9), V = eye - wp; if (dot(N, V) < 0.) N = -N;' +
+    'vec3 L = vec3(2.617, 2.05, -1.4) - wp; float d2 = dot(L, L); L /= sqrt(d2); float k = (.72 * max(0., dot(N, L)) + .28 * (.5 + .5 * dot(N, L))) * (.25 + .75 * max(0., dot(L, vec3(.919, 0., -.394)))) / (1.6 + d2);' +
+    'float s = 0.; if (dot(sun, sun) > 1e-4) { vec4 q = sm * vec4(wp + N * .012, 1.); vec3 p = q.xyz * .5 + .5; float nl = max(0., dot(N, sd)); if (nl > 0. && p.x > .002 && p.x < .998 && p.y > .002 && p.y < .998) { for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(p.z - .0022, dep(p.xy + vec2(i, j) * TEXEL)); s *= nl / 9.; } }' +
+    // 画里的暗部带着夜色，提亮时把底色还原出来，黄味收一点
+    'float y = dot(b, vec3(.3, .59, .11)); vec3 a = b * (pow(y + .004, -.42)); a = mix(vec3(dot(a, vec3(.3, .59, .11))), a, .86) * vec3(.95, 1., 1.06);' +
+    'vec3 o = b * lamp + a * (amb + win * k * .42 + sun * s * .62); o = o / (1. + max(vec3(0.), o - .72) * .8); gl_FragColor = vec4(o * (1. - m), 1. - m); }';
+  const DEEP = win => 'uniform sampler2D map, glass; uniform vec4 rect; varying vec2 v; void main(){ if (texture2D(map, v).a < .5) discard;' + (win ? 'vec2 g = (v - rect.xy) / (rect.zw - rect.xy); if (g.x > 0. && g.x < 1. && g.y > 0. && g.y < 1. && texture2D(glass, g).r > .5) discard;' : '') + 'vec4 e = fract(gl_FragCoord.z * vec4(1., 255., 65025., 16581375.)); gl_FragColor = e - e.yzww * vec4(1./255., 1./255., 1./255., 0.); }';
+  const SUN = new T.Vector3(.70, .56, -.45).normalize();
+  // 日光的影子：站在太阳那里看一眼屋子，记下最先挡住光的东西。屋子不会动，所以只要算一次
+  function sunlight(g) {
+    if (g.shadow) return; const n = coarse ? 1536 : 2048, rt = new T.WebGLRenderTarget(n, n, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }), c = new T.OrthographicCamera(-1.75, 1.75, 1.75, -1.75, .1, 13), at = new T.Vector3(2.617, 2.05, -1.4);
+    c.position.copy(at).addScaledVector(SUN, 5); c.lookAt(at); c.updateMatrixWorld(); c.updateProjectionMatrix(); const was = g.all.map(o => o.visible); g.all.forEach(o => { o.visible = true; o.material = o.userData.deep; });
+    R.setRenderTarget(rt); R.setClearColor(0xffffff, 1); R.clear(); R.render(g.sc, c); R.setRenderTarget(null); R.setClearColor(0, 1); g.all.forEach((o, i) => { o.visible = was[i]; o.material = o.userData.m; });
+    g.shadow = rt; g.L.shade.value = rt.texture; g.L.sm.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+  }
+  function light(g) { const w = WX.cur, L = g.L; for (const k of ['amb', 'win', 'sun']) L[k].value.set(...w[k]); L.lamp.value = w.lamp; if (w.sun[0] > .001) sunlight(g); }
   const BLANK = new T.ShaderMaterial({ side: T.DoubleSide, blending: T.NoBlending, fragmentShader: 'void main(){ gl_FragColor = vec4(0.); }' });
   // 原图没画到的半间屋子（身后和两侧）：用原图画出来的墙板和地板来回对折铺过去，接缝处渐隐
   function behind(S, map, sc, all, U) {
@@ -72,13 +95,14 @@
   }
   function canvas() {
     if (R) return; cv = document.createElement('canvas'); cv.id = 'gallery3d'; host.prepend(cv);
-    R = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); R.outputEncoding = T.LinearEncoding; R.setClearColor(0x000000);
+    R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); R.outputEncoding = T.LinearEncoding; R.setClearColor(0x000000, 1);
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = setTimeout(() => { for (const n in SPEC) SPEC[n].broken = true; hooks.fail && hooks.fail(); }, 4000); });
     cv.addEventListener('webglcontextrestored', () => { clearTimeout(lost); need = true; wake(); });
     bind(); addEventListener('resize', () => { if (!G) return; size(); if (G.goal) { G.goal.ok(); G.goal = null; } if (G.view === undefined) G.s = home(); else G.s.box = lens(); need = true; wake(); }); document.addEventListener('visibilitychange', () => { need = true; wake(); });
   }
   let lost = 0;
-  const get = async (f, k) => { const r = await fetch('room/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); const o = await r[k](); hooks.tick && hooks.tick(); return o; };
+  const VER = (window.ROOM3D_CONFIG || {}).ver || '1';   // 房间文件的版本：换了模型或贴图就改 room3d_config.js 里的 ver
+  const get = async (f, k) => { const r = await fetch('room/' + f + '?v=' + VER); if (!r.ok) throw new Error(f + ' ' + r.status); const o = await r[k](); hooks.tick && hooks.tick(); return o; };
   // 模型文件取压缩过的（小一半多），太旧的浏览器不会解压，就取原文件
   const ZIP = 'DecompressionStream' in window, unzip = b => { const u = new Uint8Array(b); return ZIP && u[0] === 31 && u[1] === 139 ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; };
   const files = n => [n + '3d.json', n + '3d.bin' + (ZIP ? '.gz' : ''), ...SPEC[n].tex.map(t => n + '3d_' + t + (coarse ? '_m' : '') + '.webp')];
@@ -87,6 +111,7 @@
     const [J, bin, ...im] = await Promise.all([get(F[0], 'json'), get(F[1], 'arrayBuffer').then(unzip), ...F.slice(2).map(img)]), S = J.scene; canvas();
     if (Math.max(...im.map(a => a.height)) > R.capabilities.maxTextureSize) throw new Error('贴图超过这台设备的上限');
     const tx = i => { const t = new T.Texture(i); t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); t.flipY = false; t.premultiplyAlpha = false; t.needsUpdate = true; return t; }, ts = {}; sp.tex.forEach((t, i) => ts[t] = tx(im[i]));
+    const lamps = NAME === 'study' && WX, gls = lamps && await img('study3d_glass.png'), L = lamps && { glass: { value: Object.assign(tx(gls), { anisotropy: 4 }) }, rect: { value: new T.Vector4(...GLASS) }, shade: { value: null }, sm: { value: new T.Matrix4() }, sd: { value: SUN }, eye: { value: new T.Vector3() }, lamp: { value: 1 }, amb: { value: new T.Vector3() }, win: { value: new T.Vector3() }, sun: { value: new T.Vector3() } };
     const U = { k: { value: 1 }, hs: { value: new T.Vector4() } }, sc = new T.Scene(), groups = [], all = [];
     const un = (o, n, lo, hi, m) => { const q = new Uint16Array(bin, o, n * m), r = new Float32Array(n * m); for (let i = 0; i < r.length; i++) r[i] = lo[i % m] + q[i] / 65535 * (hi[i % m] - lo[i % m]); return r; };
     for (const M of J.mesh) {
@@ -96,15 +121,17 @@
         const g = new T.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new T.BufferAttribute(new Uint32Array(bin, M.idx[n][1], M.idx[n][0]), 1));
         const w = S.walls[n], un = { map: { value: ts[M.tex] }, k: U.k, hs: U.hs }, side = w ? T.FrontSide : T.DoubleSide;
         const m = new T.ShaderMaterial({ side, uniforms: un, vertexShader: VERT, fragmentShader: 'uniform sampler2D map; varying vec2 v; varying float wz; void main(){ vec4 c = texture2D(map, v); if (c.a < .5' + (NAME === 'gallery' && n === 'right' ? ' || wz > 2.12' : '') + ') discard; gl_FragColor = vec4(pow(c.rgb, vec3(' + S.gam.toFixed(3) + ')), 1.); }' });
+        if (lamps) { Object.assign(un, L); m.vertexShader = VERT2; m.fragmentShader = lit(M.tex === 'room').replace('GAM', S.gam.toFixed(3)).replace('TEXEL', coarse ? '.00075' : '.0006'); m.blending = T.NoBlending; m.extensions.derivatives = true; }
         // 点选用：把“这一点在原图的哪里”画出来（各 12 位）
         const id = new T.ShaderMaterial({ side, uniforms: un, vertexShader: VERT, blending: T.NoBlending, fragmentShader: 'uniform sampler2D map; varying vec2 v; varying vec2 hv; void main(){ if (texture2D(map, v).a < .5) discard; vec2 p = floor(clamp(hv + 700., 0., 4095.)); gl_FragColor = vec4(255., floor(p.x / 16.), mod(p.x, 16.) * 16. + floor(p.y / 256.), mod(p.y, 256.)) / 255.; }' });
-        const o = new T.Mesh(g, m); o.frustumCulled = false; o.userData = { m, id }; sc.add(o); all.push(o); if (n === 'front') groups.push(o);
+        const o = new T.Mesh(g, m); o.frustumCulled = false; o.userData = { m, id, deep: lamps && new T.ShaderMaterial({ side: T.DoubleSide, uniforms: un, blending: T.NoBlending, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: DEEP(M.tex === 'room') }) }; sc.add(o); all.push(o); if (n === 'front') groups.push(o);
         if (NAME === 'gallery' && n === 'ceil') { const m2 = m.clone(); m2.side = T.DoubleSide; m2.uniforms = { map: { value: ts.room }, k: { value: 0 }, hs: U.hs }; const o2 = new T.Mesh(g, m2); o2.scale.z = -1; o2.position.z = 7.4; o2.frustumCulled = false; o2.userData = { m: m2, id: BLANK }; sc.add(o2); all.push(o2); }
       }
     }
     if (NAME === 'gallery') behind(S, ts.room, sc, all, U);
+    if (lamps) { await WX.init(cv, VER); WX.onchange = () => { need = true; wake(); }; }
     const c = S.cam;
-    const g = { NAME, ts, S, U, sc, groups, all, W: c.box[0], H: c.box[1], cam: new T.PerspectiveCamera(30, 1, .25, 60), home: { t: [c.t[0], c.t[2], -c.t[1]], d: c.d, az: c.az, el: c.el, f: c.f, off: [0, 0], h: 1, z: 1, pp: [c.px, c.py] }, wide: c, view: undefined, goal: null, extra: 0 };
+    const g = { NAME, L, ts, S, U, sc, groups, all, W: c.box[0], H: c.box[1], cam: new T.PerspectiveCamera(30, 1, .25, 60), home: { t: [c.t[0], c.t[2], -c.t[1]], d: c.d, az: c.az, el: c.el, f: c.f, off: [0, 0], h: 1, z: 1, pp: [c.px, c.py] }, wide: c, view: undefined, goal: null, extra: 0 };
     return g;
   }
   const orbit = s => { const ce = Math.cos(s.el), t = G.home.t, d = G.home.d; return [t[0] + d * ce * Math.sin(s.az), t[1] + d * Math.sin(s.el), t[2] + d * ce * Math.cos(s.az)]; };
@@ -147,7 +174,9 @@
       if (G.goal.way) { const [x, z] = along(G.goal.way, e); s.E[0] = x; s.E[2] = z; } else if (!b.h && !a.h && G.NAME === 'gallery') inside(s.E); need = true; if (f >= 1) { s.bob = 0; G.goal = null; ok(); }
     }
     if (!P.size && Math.abs(vx) + Math.abs(vy) > .05) { drag(vx, vy); vx *= .9; vy *= .9; }
-    if (need) { place(); R.render(G.sc, G.cam); need = false; if (dt < 300) { slow = slow * .95 + (dt > 34 ? .05 : 0); if (slow > .6 && ratio > 1.25) { ratio *= .8; slow = 0; size(); } } }
+    const drew = need; if (G.L && WX.step(t)) need = true;
+    if (need) { place(); if (G.L) { G.L.eye.value.copy(G.cam.position); light(G); } R.render(G.sc, G.cam); need = false; if (dt < 300) { slow = slow * .95 + (dt > 34 ? .05 : 0); if (slow > .6 && ratio > 1.25) { ratio *= .8; slow = 0; size(); } } }
+    if (G.L) WX.draw(G.cam, t, drew, vw, vh, R.getPixelRatio());
     raf = requestAnimationFrame(loop);
   }
   // 绕开家具的路线：起点、终点之间穿过桌子时，从最近的桌角绕过去，再把拐弯磨圆
@@ -240,7 +269,7 @@
   window.Room3D = {
     ...old, near, spot,
     init(h, k) { host = h; hooks = k; },
-    load(n) { return ok3(n) ? coarse && G && G.NAME !== n ? Promise.all(files(n).map(f => fetch('room/' + f).then(r => r.blob()))) : load(n) : (oldInit(), old.load(n)); },
+    load(n) { return ok3(n) ? coarse && G && G.NAME !== n ? Promise.all(files(n).map(f => fetch('room/' + f + '?v=' + VER).then(r => r.blob()))) : load(n) : (oldInit(), old.load(n)); },
     async show(n) {
       if (ok3(n)) {
         if (coarse && G && G.NAME !== n) { const was = G.NAME; on = false; cancelAnimationFrame(raf); raf = 0; G = null; free(was); }

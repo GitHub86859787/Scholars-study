@@ -7,8 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Chronicle Map — 世界历史地图</title>
+<!-- 字体慢慢来，不挡着页面先显示 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&amp;family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&amp;family=DM+Mono:wght@300;400&amp;display=swap" media="print" onload="this.media='all'">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Mono:wght@300;400&display=swap');
 
 * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 
@@ -556,7 +557,7 @@ header > * { pointer-events: auto; }
 
 .reader-topbar {
   position:relative; z-index:10;
-  background:rgba(26,22,18,0.97); backdrop-filter:blur(16px);
+  background:#1a1612;
   padding:14px 28px; display:flex; align-items:center; gap:16px;
   border-bottom:1px solid rgba(107,196,184,0.12);
 }
@@ -689,7 +690,7 @@ header > * { pointer-events: auto; }
 @media (max-width:768px) {
   .reader-nav { 
     display:block; position:fixed; left:0; top:0; bottom:0; width:70%; z-index:10004;
-    background:rgba(18,15,12,0.98); backdrop-filter:blur(16px);
+    background:#120f0c;
     transform:translateX(-100%); transition:transform 0.3s ease;
     overflow-y:auto; -webkit-overflow-scrolling:touch;
     border-right:1px solid var(--border); padding-top:56px;
@@ -725,14 +726,14 @@ header > * { pointer-events: auto; }
 
 
 /* === READING PROGRESS BAR === */
-.read-progress { position:fixed; top:0; left:0; height:2px; z-index:10005; background:var(--accent); width:0; transition:width 0.15s linear; pointer-events:none; box-shadow:0 0 6px var(--accent-glow); }
+.read-progress { position:fixed; top:0; left:0; height:2px; z-index:10005; background:var(--accent); width:100%; transform:scaleX(0); transform-origin:0 0; pointer-events:none; box-shadow:0 0 6px var(--accent-glow); }
 
 /* === BACK TO TOP === */
 .btt-btn {
   position:fixed; bottom:20px; right:20px; z-index:10003;
   width:40px; height:40px; border-radius:50%; border:1px solid rgba(196,162,101,0.2);
   background:rgba(18,15,12,0.95); color:var(--gold); cursor:pointer;
-  backdrop-filter:blur(12px); box-shadow:0 4px 16px rgba(0,0,0,0.4);
+  box-shadow:0 4px 16px rgba(0,0,0,0.4);
   display:flex; align-items:center; justify-content:center;
   opacity:0; pointer-events:none; transition:all 0.3s; transform:translateY(8px);
 }
@@ -742,7 +743,7 @@ header > * { pointer-events: auto; }
 
 
 /* === TERM GLOSSARY === */
-.ch-term { transition:all 0.2s; cursor:default; }
+.ch-term { cursor:default; }
 .terms-on .ch-term { color:var(--accent); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; text-decoration-color:rgba(107,196,184,0.35); cursor:pointer; }
 .terms-on .ch-term:active { text-decoration-color:var(--accent); }
 .ch-popup { background:var(--panel,rgba(18,15,12,0.96)); border:1px solid rgba(196,162,101,0.25); border-radius:8px; padding:12px 14px; margin:8px 0 12px; font-size:0.82rem; line-height:1.8; display:none; animation:chFade 0.2s ease; }
@@ -789,10 +790,11 @@ header > * { pointer-events: auto; }
 /* === CROSS-COUNTRY JUMP === */
 
 /* === HIDDEN NOTES === */
-.ch-para { position:relative; padding-left:12px; border-left:2px solid transparent; transition:border-color 0.3s; }
+.ch-para { position:relative; padding-left:12px; border-left:2px solid transparent; }
+/* 看不见的段落先不排版 */
+.ch-lazy { content-visibility:auto; }
 .ch-para.has-note { border-left-color:rgba(224,160,80,0.2); }
-.ch-para .ndot { position:absolute; left:-1px; top:10px; width:5px; height:5px; border-radius:50%; background:#e0a050; opacity:0; transition:opacity 0.3s; }
-.ch-para.has-note .ndot { opacity:0.7; }
+.ch-para.has-note::before { content:''; position:absolute; left:-1px; top:10px; width:5px; height:5px; border-radius:50%; background:#e0a050; opacity:0.7; }
 .ch-notebox { display:none; margin:6px 0 14px; padding:10px 12px; background:rgba(30,25,18,0.6); border:1px solid rgba(196,162,101,0.12); border-radius:8px; position:relative; }
 .ch-notebox.show { display:block; animation:chFade 0.2s ease; }
 .ch-notebox textarea { width:100%; border:none; background:transparent; color:var(--ink,#e8dcc8); font-family:var(--font-body); font-size:0.78rem; line-height:1.7; resize:none; outline:none; min-height:36px; }
@@ -1002,6 +1004,7 @@ header > * { pointer-events: auto; }
 .ws-export-opt .ws-eo-title { font-size:0.76rem; color:var(--accent); margin-bottom:3px; }
 .ws-export-opt .ws-eo-desc { font-size:0.62rem; color:var(--ink-faint); line-height:1.5; }
 </style>
+<script>/* 在书房上面打开时，“返回”就是关掉这一页，不重新加载书房 */ function toStudy(e){ var p = null; try { if (window.parent !== window && window.parent.closePage) p = window.parent; } catch (x) {} if (p) { if (e) e.preventDefault(); p.closePage(); return false; } if (!e) location.href = './index.html'; return true; }</script>
 </head>
 <body>
 
@@ -1017,7 +1020,7 @@ header > * { pointer-events: auto; }
 
 <!-- HEADER -->
 <header>
-  <a href="index.html" class="brand" style="text-decoration:none;color:inherit;">
+  <a href="index.html" onclick="return toStudy(event)" class="brand" style="text-decoration:none;color:inherit;">
     <div class="compass-icon">
       <svg viewBox="0 0 100 100" fill="none">
         <circle cx="50" cy="50" r="46" stroke="var(--gold)" stroke-width="0.8" opacity="0.4"/>
@@ -3649,9 +3652,19 @@ function buildCountryNav() {
     ).join('');
 }
 
+// 没排过版的段落高度是估的，落下去以后再校正几次
+function landOn(el, dy) {
+  const s = document.getElementById('country-scroll-container'); let n = 0;
+  (function go() {
+    if(!el.isConnected) return;
+    const d = el.getBoundingClientRect().top - s.getBoundingClientRect().top - (dy || 0);
+    if(Math.abs(d) > 1) s.scrollTop += d;
+    if(++n < 6) requestAnimationFrame(go);
+  })();
+}
 function scrollToCountryChapter(chId, btn) {
   const el = document.getElementById('ch-' + activeCountry.key + '-' + chId);
-  if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  if(el) landOn(el);
   document.querySelectorAll('#country-chapter-nav .reader-ch-btn').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   closeChapterNav();
@@ -3686,8 +3699,19 @@ Object.keys(_notes).forEach(k => { if(typeof _notes[k] === 'string') _notes[k] =
 function getNoteText(pid) { var n = _notes[pid]; return n ? (typeof n === 'string' ? n : n.text) : ''; }
 function getNoteCtx(pid) { var n = _notes[pid]; return n && n.ctx ? n.ctx : ''; }
 
+function makeNoteBox(pid) {
+  const para = document.getElementById(pid);
+  if(!para) return null;
+  const nb = document.createElement('div');
+  nb.className = 'ch-notebox'; nb.id = 'nb-' + pid;
+  nb.innerHTML = '<button class="nb-close">×</button><textarea placeholder="写想法..."></textarea><div class="ch-saved" id="sv-' + pid + '">已保存</div>';
+  nb.querySelector('.nb-close').onclick = () => closeNote(pid);
+  const ta = nb.querySelector('textarea'); ta.value = getNoteText(pid); ta.oninput = () => saveNote(pid, ta.value);
+  para.appendChild(nb);
+  return nb;
+}
 function toggleNote(pid) {
-  const nb = document.getElementById('nb-'+pid);
+  const nb = document.getElementById('nb-'+pid) || makeNoteBox(pid);
   if(!nb) return;
   const isOpen = nb.classList.contains('show');
   closeAllNotes();
@@ -3721,7 +3745,7 @@ document.addEventListener('touchmove', e => {
 });
 document.addEventListener('touchend', ()=>{if(_pressTimer){clearTimeout(_pressTimer);_pressTimer=null;}});
 document.addEventListener('click', e => {
-  if(!e.target.closest('.ch-notebox') && !e.target.closest('.ch-para .ndot')) {
+  if(!e.target.closest('.ch-notebox')) {
     closeAllNotes();
   }
 });
@@ -3841,26 +3865,36 @@ function setupReadingUI() {
   _readingUIBound = true;
   var progressBar = document.getElementById('read-progress');
   var bttBtn = document.getElementById('btt-btn');
-    scroller.addEventListener('scroll', function() {
-    var sh = scroller.scrollHeight - scroller.clientHeight;
-    var pct = sh > 0 ? (scroller.scrollTop / sh) * 100 : 0;
-    if(progressBar) progressBar.style.width = pct + '%';
-    if(bttBtn) bttBtn.classList.toggle('show', scroller.scrollTop > 400);
-    // Update mobile sheet active state
-    if(activeCountry) {
-      var blocks = scroller.querySelectorAll('.reader-chapter-block');
-      var curId = null;
-      blocks.forEach(function(b){ if(b.getBoundingClientRect().top < 200) curId = b.id; });
-      if(curId) {
-        var chId = curId.replace('ch-'+activeCountry.key+'-','');
-        document.querySelectorAll('#country-chapter-nav .reader-ch-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.ch===chId); });
-      }
-    }
-    // Save scroll position
-    if(activeCountry) {
-      try { localStorage.setItem('ch_scroll_'+activeCountry.key+'_'+countryMode, scroller.scrollTop); } catch(e){}
-    }
+  var tick = 0, save = 0, cur = '';
+  scroller.addEventListener('scroll', function() {
+    if(!tick) tick = requestAnimationFrame(function() {
+      tick = 0;
+      var top = scroller.scrollTop, sh = scroller.scrollHeight - scroller.clientHeight;
+      if(progressBar) progressBar.style.transform = 'scaleX(' + (sh > 0 ? top / sh : 0) + ')';
+      if(bttBtn) bttBtn.classList.toggle('show', top > 400);
+      if(!activeCountry) return;
+      var id = null;
+      document.querySelectorAll('#country-content > .reader-chapter-block').forEach(function(b){ if(b.getBoundingClientRect().top < 200) id = b.id; });
+      id = id && id.replace('ch-'+activeCountry.key+'-','');
+      if(id && id !== cur) { cur = id; document.querySelectorAll('#country-chapter-nav .reader-ch-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.ch===id); }); }
+    });
+    clearTimeout(save);
+    save = setTimeout(savePlace, 300);
   }, {passive:true});
+}
+// 记住读到哪一段：换字体、转屏以后也找得回来
+function savePlace() {
+  var s = document.getElementById('country-scroll-container');
+  if(!activeCountry || !s || !s.clientHeight) return;
+  var k = 'ch_scroll_'+activeCountry.key+'_'+countryMode, r = s.getBoundingClientRect();
+  var hit = document.elementsFromPoint(r.left + r.width/2, r.top + Math.min(170, r.height/3)).map(function(e){ return e.closest('.ch-para'); }).find(Boolean);
+  try { localStorage.setItem(k, Math.round(s.scrollTop)); if(hit) localStorage.setItem(k+'_p', hit.id + '|' + Math.round(hit.getBoundingClientRect().top - r.top)); else localStorage.removeItem(k+'_p'); } catch(e){}
+}
+function restorePlace(key, mode) {
+  var s = document.getElementById('country-scroll-container'), k = 'ch_scroll_'+key+'_'+mode;
+  var p = (localStorage.getItem(k+'_p')||'').split('|'), el = p[0] && document.getElementById(p[0]);
+  if(el) landOn(el, +p[1]||0);
+  else { var top = parseInt(localStorage.getItem(k))||0; if(s && top) s.scrollTop = top; }
 }
 function scrollBackToTop() {
   var s = document.getElementById('country-scroll-container');
@@ -3877,11 +3911,11 @@ openCountryHistory = function(key, title, timeRange, chapters, events, fullText,
   setupReadingUI();
   // Restore scroll
   setTimeout(function(){
-    var saved = localStorage.getItem('ch_scroll_'+key+'_'+countryMode);
-    if(saved) { var s = document.getElementById('country-scroll-container'); if(s) s.scrollTop = parseInt(saved)||0; }
+    restorePlace(key, countryMode);
   }, 200);
 };
 var _origCloseCountry = closeCountryHistory;
+function closeMobChSheet() { closeChapterNav(); }
 closeCountryHistory = function() {
   _origCloseCountry();
   document.getElementById('read-progress').style.display = 'none';
@@ -3894,8 +3928,7 @@ setCountryMode = function(mode) {
   // Restore scroll for new mode
   if(activeCountry) {
     setTimeout(function(){
-      var saved = localStorage.getItem('ch_scroll_'+activeCountry.key+'_'+mode);
-      if(saved) { var s = document.getElementById('country-scroll-container'); if(s) s.scrollTop = parseInt(saved)||0; }
+      restorePlace(activeCountry.key, mode);
     }, 100);
   }
 };
@@ -4236,9 +4269,11 @@ function renderCountryContent() {
       </div>`;
     }).join('');
   } else {
+    const fs = innerWidth <= 768 ? 12.48 : 12, lineH = fs * (innerWidth <= 768 ? 2.15 : 2.1), gapH = fs * 1.2;
+    const perLine = Math.max(10, Math.floor(((box.clientWidth || innerWidth) - (innerWidth <= 768 ? 50 : 70)) / fs));
     box.innerHTML = chapters.map(c => {
       const text = fullText[c.id] || '(内容建设中)';
-      const paragraphs = text.split('\n').filter(p=>p.trim()).map((p,pi) => {
+      const blocks = text.split('\n').filter(p=>p.trim()).map((p,pi) => {
         if(p.startsWith('## ')) return `<h3 class="ch-sec">${p.slice(3)}</h3>`;
         // Smart split: first by 。！？, then sub-split long chunks by ，、；
         var raw = p.split(/(?<=[。！？])/g).filter(s=>s.trim());
@@ -4260,8 +4295,15 @@ function renderCountryContent() {
           const hasNote = getNoteText(pid).trim();
           let processed = termify(s);
           processed = addXLinks(processed, key);
-          return `<div class="ch-para${hasNote?' has-note':''}" id="${pid}"><div class="ndot"></div><p>${processed}</p><div class="ch-notebox" id="nb-${pid}"><button class="nb-close" onclick="closeNote('${pid}')">×</button><textarea placeholder="写想法..." oninput="saveNote('${pid}',this.value)">${getNoteText(pid)}</textarea><div class="ch-saved" id="sv-${pid}">已保存</div></div></div>`;
+          return `<div class="ch-para${hasNote?' has-note':''}" id="${pid}"><p>${processed}</p></div>`;
         }).join('');
+      });
+      // 每一小节包一层，先按字数估个高度，滚到附近才真正排版
+      const groups = [];
+      blocks.forEach(b => { const g = groups[groups.length-1], head = b.startsWith('<h3'); if(!g || head || g.length >= 14) groups.push([b]); else g.push(b); });
+      const paragraphs = groups.map(g => {
+        let h = 0; g.forEach(b => b.split('</p>').forEach(q => { const n = q.replace(/<[^>]+>/g,'').length; if(n) h += Math.ceil(n / perLine) * lineH + gapH; }));
+        return `<div class="ch-lazy" style="contain-intrinsic-size:auto ${Math.round(h)}px">${g.join('')}</div>`;
       }).join('');
       return `<div id="ch-${key}-${c.id}" class="reader-chapter-block">
         <div class="reader-chapter-head" style="position:relative;">
@@ -4277,27 +4319,7 @@ function renderCountryContent() {
   document.getElementById('country-scroll-container').scrollTop = 0;
 }
 
-let _scrollSpyBound = false;
-function setupCountryScrollSpy() {
-  if(_scrollSpyBound) return;
-  const scroller = document.getElementById('country-scroll-container');
-  if(!scroller || !activeCountry) return;
-  _scrollSpyBound = true;
-  scroller.addEventListener('scroll', () => {
-    const blocks = scroller.querySelectorAll('.reader-chapter-block');
-    let closest = null, closestDist = Infinity;
-    blocks.forEach(b => {
-      const d = Math.abs(b.getBoundingClientRect().top - 80);
-      if(d < closestDist) { closestDist = d; closest = b.id; }
-    });
-    if(closest) {
-      const chId = closest.replace('ch-'+activeCountry.key+'-','');
-      document.querySelectorAll('#country-chapter-nav .reader-ch-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.ch === chId);
-      });
-    }
-  }, {passive:true});
-}
+function setupCountryScrollSpy() {}   // 已并入 setupReadingUI
 
 
 // === LEARNING WORKSHOP ===

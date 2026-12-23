@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>宇宙演化</title>
+<!-- 字体慢慢来，不挡着页面先显示 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&amp;family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap" media="print" onload="this.media='all'">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 :root {
   --bg:#060504;
@@ -138,6 +139,7 @@ body { background:#000; color:var(--text-primary); font-family:'Noto Serif SC','
 .c-tagged b{font-weight:500;color:var(--text-secondary)}
 
 </style>
+<script>/* 在书房上面打开时，“返回”就是关掉这一页，不重新加载书房 */ function toStudy(e){ var p = null; try { if (window.parent !== window && window.parent.closePage) p = window.parent; } catch (x) {} if (p) { if (e) e.preventDefault(); p.closePage(); return false; } if (!e) location.href = './index.html'; return true; }</script>
 </head>
 <body>
 
@@ -561,7 +563,7 @@ Pop III 恒星的生命目的只有两个核心功能：启动宇宙第一轮核
 
 </div><!-- /timeline-inner -->
 </div><!-- /timeline -->
-<button class="back-btn" onclick="window.location.href='./index.html'">← 返回研究室</button>
+<button class="back-btn" onclick="toStudy()">← 返回研究室</button>
 </div>
 
 <script src="./three.min.js"></script>

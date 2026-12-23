@@ -9,8 +9,9 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Scholar's Study</title>
+<!-- 字体慢慢来，不挡着页面先显示 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;1,300;1,400&amp;family=Noto+Serif+SC:wght@300;400;500&amp;display=swap" media="print" onload="this.media='all'">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Noto+Serif+SC:wght@300;400;500&display=swap');
 
 * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-family:'Crimson Pro','Noto Serif SC',Georgia,serif; -webkit-tap-highlight-color:transparent; position:fixed; touch-action:none; }
@@ -145,6 +146,22 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 /* ============= 立体房间 ============= */
 #room3d, #gallery3d { position:absolute; inset:0; width:100%; height:100%; display:none; z-index:20; outline:none; }
 body.in3d:not(.gallery3d) #room3d, body.in3d.gallery3d #gallery3d { display:block; }
+#sky3d { position:absolute; inset:0; width:100%; height:100%; display:none; z-index:19; }
+body.in3d.gallery3d.has-sky #sky3d { display:block; }
+.page-frame { position:fixed; inset:0; z-index:9000; background:#0a0908; padding-top:env(safe-area-inset-top); opacity:0; visibility:hidden; transition:opacity .22s, visibility 0s .22s; }
+.page-frame.open { opacity:1; visibility:visible; transition:opacity .22s; }
+.page-frame iframe { width:100%; height:100%; border:0; display:block; opacity:0; transition:opacity .2s; }
+.page-frame.ready iframe { opacity:1; }
+/* 天气按钮 */
+#wx { position:absolute; right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top)); z-index:60; display:none; flex-direction:column; align-items:flex-end; gap:8px; }
+body.in3d.has-sky #wx { display:flex; }
+#wx button { width:42px; height:42px; border-radius:50%; border:1px solid rgba(212,184,122,.22); background:rgba(14,9,5,.62); color:rgba(226,200,146,.72); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+#wx svg { width:21px; height:21px; }
+#wx .wx-box { display:flex; flex-direction:column; gap:8px; padding:8px; border-radius:28px; background:rgba(14,9,5,.78); border:1px solid rgba(212,184,122,.16); opacity:0; transform:translateY(-6px); pointer-events:none; transition:opacity .18s, transform .18s; }
+#wx.open .wx-box { opacity:1; transform:none; pointer-events:auto; }
+#wx .wx-box div { display:flex; gap:8px; }
+#wx .wx-box button { background:none; border-color:transparent; }
+#wx .wx-box button.on { background:rgba(212,184,122,.18); border-color:rgba(212,184,122,.5); color:#f3ddb0; }
 body.in3d .room { visibility:hidden; pointer-events:none; }
 body.in3d .room .hotspot { pointer-events:none; }
 </style>
@@ -301,6 +318,7 @@ body.in3d .room .hotspot { pointer-events:none; }
 <script src="three.min.js"></script>
 <script src="room3d_config.js"></script>
 <script src="room3d.js"></script>
+<script src="weather.js"></script>
 <script src="walk3d.js"></script>
 <script>
 // ============================================================
@@ -739,11 +757,11 @@ function handleTap(x, y, target) {
     const t = hot.dataset.type;
     if (t === 'item') {
       const key = hot.dataset.key;
-      if (key === 'celestial') { window.location.href = './cosmos.html'; return; }
-      if (['microscope','diorama_oxygen','diorama_cambrian','diorama_dinosaur'].includes(key)) { window.location.href = './life.html'; return; }
+      if (key === 'celestial') { openPage('./cosmos.html'); return; }
+      if (['microscope','diorama_oxygen','diorama_cambrian','diorama_dinosaur'].includes(key)) { openPage('./life.html'); return; }
       if (objectData[key]) openPanel(key);
     } else if (t === 'board') {
-      if (hot.dataset.board === 'map') { window.location.href = './history.html'; return; }
+      if (hot.dataset.board === 'map') { openPage('./history.html'); return; }
       openBoard(hot.dataset.board);
     } else if (t === 'goto-gallery') {
       gotoRoom('gallery');
@@ -761,11 +779,11 @@ function handleTap(x, y, target) {
     const t = hot.dataset.type;
     if (t === 'item') {
       const key = hot.dataset.key;
-      if (key === 'celestial') { window.location.href = './cosmos.html'; return; }
-      if (['microscope','diorama_oxygen','diorama_cambrian','diorama_dinosaur'].includes(key)) { window.location.href = './life.html'; return; }
+      if (key === 'celestial') { openPage('./cosmos.html'); return; }
+      if (['microscope','diorama_oxygen','diorama_cambrian','diorama_dinosaur'].includes(key)) { openPage('./life.html'); return; }
       if (objectData[key]) openPanel(key);
     } else if (t === 'board') {
-      if (hot.dataset.board === 'map') { window.location.href = './history.html'; return; }
+      if (hot.dataset.board === 'map') { openPage('./history.html'); return; }
       openBoard(hot.dataset.board);
     } else if (t === 'goto-gallery' || t === 'goto-study') {
       gotoRoom(t === 'goto-gallery' ? 'gallery' : 'study');
@@ -774,6 +792,26 @@ function handleTap(x, y, target) {
     }
   }
 }
+
+// ============================================================
+// 历史、宇宙、生命这些页在书房上面打开，书房留在后面不动，回来就不用重新装一遍
+// ============================================================
+let pageOpen = null; const pages = {};
+function openPage(url) {
+  if (!in3D()) { window.location.href = url; return; }
+  let w = pages[url];
+  if (!w) {
+    w = pages[url] = document.createElement('div'); w.className = 'page-frame'; w.innerHTML = '<iframe></iframe>'; document.body.appendChild(w);
+    const f = w.firstChild; f.onload = () => { w.classList.add('ready'); f.contentWindow.focus(); }; f.allow = 'autoplay; clipboard-write'; f.src = url;
+  }
+  pageOpen = url; requestAnimationFrame(() => w.classList.add('open')); Room3D.pause(true); history.pushState({ page: url }, '');
+}
+function closePage() {
+  const url = pageOpen, w = pages[url]; if (!w) return; pageOpen = null; w.classList.remove('open'); Room3D.pause(false);
+  // 历史页留着，下次打开还在原来读到的地方；宇宙、生命页有动画和声音，关掉就收走
+  if (!/history/.test(url)) { delete pages[url]; setTimeout(() => w.remove(), 260); }
+}
+window.addEventListener('popstate', () => closePage());
 
 // ============================================================
 // VARIANTS
@@ -875,7 +913,7 @@ function openBoard(boardKey) {
     ho.addEventListener('click', () => {
       // 宇宙相关看板入口 → 跳转精华页
       if (['board_cosmos','board_stars','board_elements'].includes(hs.key)) {
-        window.location.href = './cosmos.html';
+        openPage('./cosmos.html');
         return;
       }
       if (objectData[hs.key]) openPanel(hs.key);
@@ -938,7 +976,8 @@ const $id = id => document.getElementById(id);
 const LINKS = { galaxy:'./cosmos.html', celestial:'./cosmos.html', map:'./history.html', microscope:'./life.html', diorama_oxygen:'./life.html', diorama_cambrian:'./life.html', diorama_dinosaur:'./life.html', board_cosmos:'./cosmos.html', board_stars:'./cosmos.html', board_elements:'./cosmos.html' };
 
 function openThing(key) {
-  if (LINKS[key]) window.location.href = LINKS[key];
+  if (key === 'window') { window.Weather && Weather.open(); return; }
+  if (LINKS[key]) openPage(LINKS[key]);
   else if (objectData[key]) openPanel(key);
 }
 // 立体房间里点到的位置会换算回原图坐标，直接沿用图片版的热区
@@ -1001,7 +1040,7 @@ let engineReady = false;
 async function enter3D(room, onTick) {
   if (!engineReady) { Room3D.init($id('app'), { tap: tap3D, view: walkUI, tick: () => onTick3D && onTick3D(), fail: usePictures }); engineReady = true; }
   onTick3D = onTick; await Room3D.show(room); onTick3D = null;
-  document.body.classList.add('in3d');
+  document.body.classList.add('in3d'); document.body.classList.toggle('has-sky', room === 'study' && !!window.Weather && Weather.ready); if (window.Weather) Weather.mount($id('app'));
 }
 let onTick3D = null;
 function usePictures() {

@@ -1,9 +1,12 @@
 // Scholar's Study — Service Worker
-// 策略：全部网络优先，联网时总是拿到最新内容；断网时使用缓存。
-// 新增页面或图片后，把文件名加进 PRECACHE_URLS，并把 CACHE_VERSION 的数字加一。
+// 策略：
+// - 网页、程序、文字（html/js/json）：网络优先，网太慢（3 秒没回应）或断网就先用存好的。
+// - 图片和 three.min.js：先用存好的，马上显示，同时在后台取新的，下次打开就是新的。
+// - 房间模型和贴图（网址带 ?v=）：存过就不再下载；换了就改 room3d_config.js 里的 ver。
+// 新增页面后，把文件名加进 PRECACHE_URLS，并把 CACHE_VERSION 的数字加一。
 
 const CACHE_PREFIX = 'scholars-study-';
-const CACHE_VERSION = CACHE_PREFIX + 'v8';
+const CACHE_VERSION = CACHE_PREFIX + 'v9';
 const PRECACHE_URLS = [
   './',
   'index.html',
@@ -13,70 +16,12 @@ const PRECACHE_URLS = [
   'manifest.json',
   'three.min.js',
   'walk3d.js',
+  'weather.js',
   'us.json',
   'es.json',
   'pt.json',
   'ir.json',
   'glossary.json',
-  'G_arch.png',
-  'G_bg.png',
-  'G_bottle_bottom.png',
-  'G_bottle_middle.png',
-  'G_bottle_top.png',
-  'G_cave_painting.png',
-  'G_copper_coin.png',
-  'G_corner_cabinet.png',
-  'G_crown.png',
-  'G_diorama_agriculture.png',
-  'G_diorama_cambrian.png',
-  'G_diorama_dinosaur.png',
-  'G_diorama_oxygen.png',
-  'G_double_cabinet.png',
-  'G_flag.png',
-  'G_flying_machine.png',
-  'G_gold_coin.png',
-  'G_knife_coin.png',
-  'G_left_lamp.png',
-  'G_long_display.png',
-  'G_microscope.png',
-  'G_mona_lisa.png',
-  'G_paper_money.png',
-  'G_shell.png',
-  'G_telescope.png',
-  'G_test_tube_shelf.png',
-  'G_thinker.png',
-  'G_top_lights.png',
-  'G_warfare.png',
-  'G_work_table.png',
-  'L_bg.png',
-  'L_bookshelf.png',
-  'L_celestial.png',
-  'L_chair.png',
-  'L_chandelier.png',
-  'L_desk.png',
-  'L_papers.png',
-  'L_philosophy_book.png',
-  'L_psychology_book.png',
-  'L_sociology_book.png',
-  'L_wall_civilization.png',
-  'L_wall_cosmos.png',
-  'L_wall_earth.png',
-  'L_wall_elements.png',
-  'L_wall_evolution.png',
-  'L_wall_human.png',
-  'L_world_map.png',
-  'board_map_0.png',
-  'board_wall_0.png',
-  'board_wall_1.png',
-  'board_wall_10.png',
-  'board_wall_2.png',
-  'board_wall_3.png',
-  'board_wall_4.png',
-  'board_wall_5.png',
-  'board_wall_6.png',
-  'board_wall_7.png',
-  'board_wall_8.png',
-  'board_wall_9.png',
   'detail_board_civilization.png',
   'detail_board_cosmos.png',
   'detail_board_earth.png',
@@ -116,72 +61,8 @@ const PRECACHE_URLS = [
   'detail_warfare.png',
   'icon-192.png',
   'icon-512.png',
-  'variant_flag_0.png',
-  'variant_flag_1.png',
   'room3d.js',
   'room3d_config.js',
-  'room/G_arch.png',
-  'room/G_bottle_bottom.png',
-  'room/G_bottle_middle.png',
-  'room/G_bottle_top.png',
-  'room/G_cave_painting.png',
-  'room/G_copper_coin.png',
-  'room/G_corner_cabinet.png',
-  'room/G_crown.png',
-  'room/G_diorama_agriculture.png',
-  'room/G_diorama_cambrian.png',
-  'room/G_diorama_dinosaur.png',
-  'room/G_diorama_oxygen.png',
-  'room/G_double_cabinet.png',
-  'room/G_flag.png',
-  'room/G_flag_1.png',
-  'room/G_flying_machine.png',
-  'room/G_gold_coin.png',
-  'room/G_knife_coin.png',
-  'room/G_left_lamp.png',
-  'room/G_long_display.png',
-  'room/G_microscope.png',
-  'room/G_mona_lisa.png',
-  'room/G_paper_money.png',
-  'room/G_shell.png',
-  'room/G_telescope.png',
-  'room/G_test_tube_shelf.png',
-  'room/G_thinker.png',
-  'room/G_top_lights.png',
-  'room/G_warfare.png',
-  'room/G_work_table.png',
-  'room/L_celestial.png',
-  'room/L_chair.png',
-  'room/L_chandelier.png',
-  'room/L_desk_body.png',
-  'room/L_desk_books.png',
-  'room/L_desk_chair.png',
-  'room/L_desk_cup.png',
-  'room/L_desk_drawer.png',
-  'room/L_desk_lamp.png',
-  'room/L_desk_rug.png',
-  'room/L_desk_table.png',
-  'room/L_papers.png',
-  'room/L_philosophy_book.png',
-  'room/L_psychology_book.png',
-  'room/L_sociology_book.png',
-  'room/L_wall_civilization.png',
-  'room/L_wall_cosmos.png',
-  'room/L_wall_earth.png',
-  'room/L_wall_elements.png',
-  'room/L_wall_evolution.png',
-  'room/L_wall_human.png',
-  'room/L_world_map.png',
-  'room/gallery.bin',
-  'room/gallery.json',
-  'room/gallery_base.png',
-  'room/gallery_ring.jpg',
-  'room/gallery_ropes.png',
-  'room/study.bin',
-  'room/study.json',
-  'room/study_base.png',
-  'room/study_ring.jpg',
-  'room/study_sky.png',
   'images/map_1000ce.png',
   'images/map_1400ce.png',
   'images/map_1800ce.png',
@@ -229,30 +110,45 @@ async function removeLegacyEntries() {
   await Promise.all(mine.map((r) => old.delete(r)));
 }
 
+const put = async (req, res) => {
+  if (res.status !== 200) return;
+  const cache = await caches.open(CACHE_VERSION), copy = res.clone();
+  if (new URL(req.url).search.startsWith('?v=')) await cache.delete(req, { ignoreSearch: true });   // 同一个文件只留最新一版
+  await cache.put(req, copy);
+};
+const stored = (req) => caches.match(req, { cacheName: CACHE_VERSION });
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // let external requests (fonts, etc.) pass through normally
+  if (url.origin !== self.location.origin) return; // 外部请求（字体等）照常
+  const net = () => fetch(req).then((res) => { event.waitUntil(put(req, res.clone()).catch(() => {})); return res; });
 
-  event.respondWith(
-    fetch(req)
-      .then((networkRes) => {
-        // Got a fresh copy — update the cache for offline use later (never cache error pages)
-        if (networkRes.status === 200) {
-          const clone = networkRes.clone();
-          event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone)));
-        }
-        return networkRes;
-      })
-      .catch(() => {
-        // Offline or request failed — serve from cache
-        return caches.match(req, { cacheName: CACHE_VERSION }).then((cached) => {
-          if (cached) return cached;
-          // Last resort for navigations: serve the app shell
-          if (req.mode === 'navigate') return caches.match('index.html', { cacheName: CACHE_VERSION });
-          return new Response('', { status: 504, statusText: 'Offline' });
-        });
-      })
-  );
+  if (url.pathname.includes('/room/') && url.search.startsWith('?v=')) {
+    event.respondWith(stored(req).then((hit) => hit || net()));
+    return;
+  }
+  if (/\.(png|jpe?g|webp|svg)$/.test(url.pathname) || url.pathname.endsWith('/three.min.js')) {
+    event.respondWith(stored(req).then((hit) => {
+      if (!hit) return net();
+      event.waitUntil(net().catch(() => {}));
+      return hit;
+    }));
+    return;
+  }
+  event.respondWith((async () => {
+    const fresh = net();
+    fresh.catch(() => {});
+    try {
+      const slow = new Promise((ok) => setTimeout(ok, 3000, null));
+      const first = await Promise.race([fresh, slow]);
+      return first || (await stored(req)) || (await fresh);
+    } catch (e) {
+      const hit = await stored(req);
+      if (hit) return hit;
+      if (req.mode === 'navigate') { const home = await stored(new Request('index.html')); if (home) return home; }
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
+  })());
 });

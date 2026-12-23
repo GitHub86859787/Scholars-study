@@ -28,3 +28,11 @@
 3. `python study.py room`，再 `python study.py item`（分开跑，省内存）→ `study/room、paper、item`。新画的内容会套上原图同一处的明暗和颜色。
 4. `python pubstudy.py` → 根目录 `room/study3d*`，连同每件东西的站位。
 5. 走动、点选在根目录 `walk3d.js`，两间房共用，各自的家具、边界写在 `SPEC` 里；加载失败会退回 `room3d.js` 的旧版。
+
+## 窗外的天气（根目录 `weather.js`）
+
+- 天空、雨雪画在单独一层画布 `#sky3d` 上，从书房画布的玻璃处透出来；下雨时只重画窗户那一块。九种（白天、黄昏、晚上 × 晴、雨、雪）的颜色和屋里的光都在 `weather.js` 开头的 `P` 里。
+- `glass.py`：从花窗的画里抠出玻璃 → `room/study3d_glass.png`。**书房贴图重新生成后要重跑**；花窗在贴图里换了位置，还要改它开头的坐标和 `walk3d.js` 的 `GLASS`。
+- `sky.py`：远山、林子、近树和云 → `room/view_land.webp`、`room/view_cloud.webp`。
+- 日光的影子在 `walk3d.js` 的 `sunlight()`：从太阳方向看一次屋子，算一次就存着。
+- `room/` 里带 `?v=` 的文件手机存过就不再下载，换了要把 `room3d_config.js` 的 `ver` 加一。
