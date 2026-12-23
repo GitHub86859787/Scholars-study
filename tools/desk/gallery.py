@@ -47,8 +47,10 @@ def hi(n):
         a=np.clip(o,0,255).astype(np.uint8)
     elif os.path.exists(f): a=cv2.imread(f)[...,::-1].copy()
     if n in('double_cabinet','long_display','work_table','corner_cabinet','test_tube_shelf','arch','top_lights') and os.path.exists(f):
-        q=cv2.resize(hi4(n)[0],a.shape[1::-1],interpolation=cv2.INTER_CUBIC).astype(np.float32); m=np.full(a.shape[:2],.6,np.float32); K_=a.shape[1]/w
+        q=cv2.resize(hi4(n)[0],a.shape[1::-1],interpolation=cv2.INTER_CUBIC).astype(np.float32); m=np.full(a.shape[:2],.5,np.float32); K_=a.shape[1]/w
         for z,x0,y0,x1,y1 in(('double_cabinet',1209,337,1607,450),('double_cabinet',1209,471,1607,574),('test_tube_shelf',455,323,571,360),('test_tube_shelf',455,370,571,409),('test_tube_shelf',455,419,571,459)):
+            if z==n:   # 背板：压缩留下的方块抹平，再补一层细笔触
+                sl=(slice(int((y0-b[1])*K_),int((y1-b[1])*K_)),slice(int((x0-b[0])*K_),int((x1-b[0])*K_))); o=q[sl]; t=np.clip(o,0,255); t=cv2.bilateralFilter(cv2.bilateralFilter(t,0,22,11),0,14,9); g=np.random.default_rng(7).normal(0,1,o.shape[:2]).astype(np.float32); g=sum(w_*(lambda z_:z_/z_.std())(cv2.GaussianBlur(g,(0,0),sigmaX=sx,sigmaY=sy)) for w_,sx,sy in((.05,9,3),(.045,2.4,1.2),(.03,26,18))); q[sl]=t*(1+g[...,None])
             if z==n: m[int((y0-b[1])*K_):int((y1-b[1])*K_),int((x0-b[0])*K_):int((x1-b[0])*K_)]=0
         m=cv2.GaussianBlur(m,(0,0),3)[...,None]; a=np.clip(a*m+q*(1-m),0,255).astype(np.uint8)
     k=a.shape[1]/w; al=cv2.resize(al,a.shape[1::-1],interpolation=cv2.INTER_CUBIC) if al.shape!=a.shape[:2] else al; HI[n]=(a,al,b,k); return HI[n]
@@ -59,6 +61,7 @@ def HM(n,mult=None):
     return HR(a,b[0],b[1])
 def crop4(m,x0,y0,x1,y1):
     if not isinstance(m,HR): return cv2.resize(m[y0:y1,x0:x1],None,fx=4,fy=4,interpolation=cv2.INTER_CUBIC)
+    if m.k!=4: X,Y=np.meshgrid((np.arange((x1-x0)*4)+.5)/4+x0-.5,(np.arange((y1-y0)*4)+.5)/4+y0-.5); return samp(m,np.stack([X,Y],-1).reshape(-1,2),False).reshape(X.shape).astype(np.float32)
     h,w=m.a.shape; X,Y=np.arange(int((x0-m.x)*4),int((x1-m.x)*4)),np.arange(int((y0-m.y)*4),int((y1-m.y)*4)); o=m.a[np.clip(Y,0,h-1)][:,np.clip(X,0,w-1)].copy(); o[(Y<0)|(Y>=h)]=0; o[:,(X<0)|(X>=w)]=0; return o
 def puff(src,bb,Y,Rp,mask=None,step=1.6,flat=0,back=True,mat='bone',dens=1.5,ground=None,**k):
     "按轮廓鼓起来的小摆件：前后两面，边缘收拢，侧面也有厚度。Y 可以随高度变化"
@@ -197,15 +200,18 @@ def tanks():
         if n in BODY:
             b=BOX[n]; g_,fl,Ls=BODY[n]; yb=float(YY(0,np.float64(g_)))-.05
             for q in Ls: limb(n,yb,[(b[0]+x/6,b[1]+y/6,w/6,d/6) for x,y,w,d in q],'bone',seg=22,flat=fl)
+        figs(n,lambda y:float(YY(0,np.float64(y)))-.02)
         for r in FIG.get(n,[]):
             m=cutmask(n,r[:4]); f=r[5] if len(r)>5 else None; yf_=float(YY(0,np.float64(r[3] if f is None else f)))-.02; puff(n,tuple(r[:4]),yf_,r[4],mask=m,mat='bone',step=1.)
-FIG={'diorama_oxygen':[(614,462,645,489,5),(643,473,673,498,5),(610,491,651,524,6)],'diorama_cambrian':[(767,487,806,520,4),(810,499,845,524,4),(798,467,824,492,4),(846,474,866,506,4)],'diorama_dinosaur':[(973,484,1021,526,4),(904,492,966,526,4)],'diorama_agriculture':[(1055,480,1088,519,4),(1088,472,1120,505,4),(1132,484,1158,508,3.5)],
- 'warfare':[(1212,522,1276,584,5),(1274,488,1343,585,3.4),(1345,505,1428,590,7),(1440,498,1512,527,6,570),(1448,545,1512,588,5),(1530,483,1592,560,9,572)]}
+FIG={'diorama_oxygen':[(614,462,645,489,5),(643,473,673,498,5),(610,491,651,524,6)],'warfare':[(1530,483,1592,560,9,572)]}
+FZ=np.load('rich/fig.npz'); FM=json.loads(str(FZ['meta']))
+def figs(n,Y,**k):
+    "一幕里的人物、动物：轮廓来自 art_figures.py，每个都是立着的、有厚度的"
+    for key,s,bx,by,x0,y0,x1,y1,g,d in FM:
+        if s==n: m=HR(FZ[key].astype(np.float32)/255,bx,by,8); puff('warfare' if n[0]=='w' else n,(x0,y0,x1,y1),Y(g),d,mask=m,mat='bone',step=1.,**k)
 BODY={'diorama_dinosaur':(488,1.,[[(492,375,14,0),(470,366,27,0),(440,350,31,0),(405,347,30,0),(360,375,33,0),(322,430,36,0),(304,500,40,0),(310,570,50,0),(345,630,72,0),(410,650,104,0),(480,640,108,0),(545,665,84,0),(600,705,52,0),(660,755,30,0),(715,788,18,0),(765,780,8,0)],[(405,690,52,-50),(412,770,40,-56),(415,840,33,-56),(415,890,38,-58),(414,903,30,-60)],[(330,680,46,44),(300,760,36,48),(300,840,29,48),(298,882,32,46)],[(505,690,56,-46),(512,760,40,-52),(505,820,32,-52),(512,868,32,-54)],[(465,720,40,46),(455,800,30,48),(462,850,28,48)]]),
  'diorama_cambrian':(505,1.25,[[(1140-0,440,30,0),(1185,432,52,0),(1260,425,62,0),(1340,420,60,0),(1420,412,46,0),(1480,412,30,0),(1530,415,14,0)]])}
-BODY['diorama_cambrian']=(505,1.25,[[(x-920,y,w,d) for x,y,w,d in q] for q in BODY['diorama_cambrian'][2]])
-def hopl(r):
-    c=cutmask('warfare',(1274,520,1343,585)); x0,y0,x1,y1=r[:4]; X,Y=np.meshgrid((np.arange((x1-x0)*4)+.5)/4+x0-.5,(np.arange((y1-y0)*4)+.5)/4+y0-.5); a=np.stack([X,Y],-1).reshape(-1,2); m=samp(HM('warfare'),a,False).reshape(X.shape); k=samp(c,a,False).reshape(X.shape); return HR(np.where(Y<541,m,k).astype(np.float32),x0,y0)
+del BODY['diorama_cambrian']   # 奇虾改用整只勾出来的轮廓，眼睛和腿都在
 def PL(n): return n+'_bg' if os.path.exists(f"rich/{'w3' if n=='warfare' else n}_bg.webp") else n
 def bigcab():
     n='double_cabinet'; Yf=-.45; Yb=-.04; box(n,(1187,304,1632,321),Yf-.06,0,nu=8,wall='back'); box(n,(1192,321,1625,335),Yf-.02,0,nu=8,wall='back',skip='t'); box(n,(1192,335,1207,635),Yf,0,nv=5,wall='back',skip='tb'); box(n,(1609,335,1625,635),Yf,0,nv=5,wall='back',skip='tb'); box(n,(1207,450,1609,469),Yf,Yb,nu=8,wall='back',skip='lr'); box(n,(1207,599,1609,634),Yf,Yb,nu=8,wall='back',skip='lr'); box(n,(1190,633,1628,653),Yf-.03,0,z=0,nu=8,wall='back',skip='b')
@@ -224,9 +230,10 @@ def bigcab():
         q=np.stack([np.stack([o[0]+np.cos(a)*r*s,0*a+o[1]+v,o[2]+np.sin(a)*r*s],-1) for v in(-th*.6,th*.6)]); c=grid(q,mt,n2,out=('c',o),raw=1,ink=0,wall=w); c['H']=np.stack([np.stack([x+np.cos(a)*r,y-np.sin(a)*r],-1)]*2)
     flatcut('paper_money',(1510,383,1600,428),lambda X,Yp:Y-.02+.02*np.cos((X-1555)/45*3.1),'paper',(14,4),both=True,wall=w)
     # 五幕战争场景：立着的景片 + 向前铺开的地面 + 站出来的主体
-    yg=563; m=HM('warfare'); ch=cutmask('warfare',FIG['warfare'][0][:4]); gone=lambda a:np.clip(((a[:,0]>1271.5)&(a[:,0]<1342.5))+(a[:,0]>1262)*(a[:,0]<1272)*1.,0,1)*(a[:,1]<yg-1)*(PL('warfare')!='warfare'); X_,Yp=np.meshgrid(np.linspace(1209,1609,41),np.r_[np.linspace(479,yg,9),np.linspace(yg,598,6)[1:]]); f=lambda yp:np.where(yp<yg,-.14,-.14+(Yf+.05+.14)*np.clip((yp-yg)/(598-yg),0,1)); c=grid(G(X_,Yp,f(Yp)),'paper','warfare',out=(0,-1,.1),dens=1.5,ink=0,wall=w,cut=lambda P,a:np.clip((np.maximum(samp(m,a,False)*(1-gone(a)),((a[:,0]>1526)&(a[:,0]<1603)&(a[:,1]>500)))-.45)*5,0,1)); c['A']=c['H']=np.stack([X_,Yp],-1); c['src']=PL('warfare')
+    yg=563; m=HM('warfare'); gone=lambda a:np.clip(((a[:,0]>1271.5)&(a[:,0]<1342.5))+(a[:,0]>1262)*(a[:,0]<1272)*1.,0,1)*(a[:,1]<yg-1)*1.+(a[:,0]>1437.5)*(a[:,0]<1525)*(a[:,1]<527)*1.*(PL('warfare')!='warfare'); X_,Yp=np.meshgrid(np.linspace(1209,1609,41),np.r_[np.linspace(479,yg,9),np.linspace(yg,598,6)[1:]]); f=lambda yp:np.where(yp<yg,-.14,-.14+(Yf+.05+.14)*np.clip((yp-yg)/(598-yg),0,1)); c=grid(G(X_,Yp,f(Yp)),'paper','warfare',out=(0,-1,.1),dens=1.5,ink=0,wall=w,cut=lambda P,a:np.clip((np.maximum(samp(m,a,False)*(1-gone(a)),((a[:,0]>1526)&(a[:,0]<1603)&(a[:,1]>500)))-.45)*5,0,1)); c['A']=c['H']=np.stack([X_,Yp],-1); c['src']=PL('warfare')
+    for i in(1,2,3,4): figs(f'w{i}',lambda y:float(f(np.float64(y)))-.03,wall=w)
     for r in FIG['warfare']:
-        k=cutmask('warfare',r[:4]) if r[0]!=1274 else hopl(r); y=r[5] if len(r)>5 else r[3]; puff('warfare',tuple(r[:4]),float(f(np.float64(y)))-.03,r[4],mask=k,step=1.,wall=w)
+        k=cutmask('warfare',r[:4]); y=r[5] if len(r)>5 else r[3]; puff('warfare',tuple(r[:4]),float(f(np.float64(y)))-.03,r[4],mask=k,step=1.,wall=w)
 def pics():
     for n,o,i in(('mona_lisa',(1247,153,1350,285),(1258,167,1338,271)),('cave_painting',(1402,153,1566,285),(1415,167,1551,270))):
         w='back'; Y=-.09
@@ -269,8 +276,9 @@ def corner():
 def hoop(src,cx,d,r,y0,y1,zb,body):
     "玻璃罩：只留下原图画出来的反光和边线，其余是透明的"
     s=d/FX; o=G(cx,0,d-CD); h=(y1-y0)*s; R_=r*s; i=L[src]; l=i[...,:3].mean(-1)*(i[...,3]>150); hi=np.clip((l-cv2.GaussianBlur(l,(0,0),5))/9,0,1)*(cv2.dilate(body,np.ones((3,3)))<.3); hi=np.maximum(hi,np.clip((l-46)/12,0,1)*(cv2.dilate(body,np.ones((3,3)))<.3)); hi=(hi*np.clip((y0+(y1-y0)*.30-np.arange(SH[0]))/4,0,1)[:,None]*np.clip((.86-np.abs(np.arange(SH[1])-cx)/r)*12,0,1)[None]).astype(np.float32)
+    def shine(P,b): u=(b[:,0]-cx)/r; v=(b[:,1]-y0)/(y1-y0); g=lambda c,w,a,z:np.exp(-((u-c(v))/w)**2)*np.clip((v-a)/.12,0,1)*np.clip((z-v)/.2,0,1); e=lambda k:(lambda v:k*np.sqrt(np.clip(1-np.clip((.42-v)/.42,0,1)**2,0,1))); return np.clip(.42*g(e(-.80),.045,.10,.86)+.30*g(e(.70),.09,.12,.5)+.12*g(e(.86),.03,.2,.95),0,1).astype(np.float32)*(P[:,1]<o[1]+.02)
     t=np.linspace(0,np.pi/2,9); pr=[(R_*np.sin(a),h-R_+R_*np.cos(a)) for a in t]+[(R_,(h-R_)*f) for f in(.75,.5,.25,0)]
-    a=np.linspace(np.pi,2*np.pi,33); P=np.stack([np.stack([np.cos(a)*q,np.sin(a)*q,0*a+z],-1) for q,z in pr])+[o[0],o[1],zb]; c=grid(P,'glass',src,out=('c',[o[0],o[1],zb+h*.4]),cut=lambda P,b:samp(hi,b,False),dens=2,ink=0); A=np.stack([np.stack([cx+np.cos(a)*q/s,0*a+y1-z/s],-1) for q,z in pr]); c['A']=c['H']=A; c['src']=src; c['ghost']=1; c['hb']=-.3
+    a=np.linspace(np.pi,2*np.pi,33); P=np.stack([np.stack([np.cos(a)*q,np.sin(a)*q,0*a+z],-1) for q,z in pr])+[o[0],o[1],zb]; c=grid(P,'rim',src,out=('c',[o[0],o[1],zb+h*.4]),cut=shine,dens=2,ink=0,raw=1,glow=1); A=np.stack([np.stack([cx+np.cos(a)*q/s,0*a+y1-z/s],-1) for q,z in pr]); c['A']=c['H']=A; c['src']=src; c['ghost']=1; c['hb']=-.3
     for g in(0,90): t=np.linspace(0,np.pi,21); q=[(-R_,0,0)]+[(-np.cos(b)*R_,0,h-R_+np.sin(b)*R_) for b in t]+[(R_,0,0)]; c=tube(np.array(q),.0016,'rim',src,T(o[0],o[1],zb)@T(rz=g),seg=5,sm=1,ink=0,raw=1,glow=1); c['ghost']=1; c['H']=np.stack([cx+(c['P'][...,0]-o[0])/s,y1-(c['P'][...,2]-zb)/s],-1)
     t=np.linspace(0,2*np.pi,33); tube(np.stack([np.cos(t)*R_,np.sin(t)*R_,0*t+.004],-1),.0022,'rim',src,T(o[0],o[1],zb),seg=5,sm=1,ink=0,raw=1,glow=1)
 def flying():
@@ -303,6 +311,11 @@ def pictures():
     for c in(681.5,766.5,849.5,929,1006.5,1085.5): m=m&(np.abs(X-c)>13)[None]
     im['rail']=source(i,m,4,False); w=L['warfare']; im['warfare']=source(w,w[...,3]>140,4,False)
     for k in('bg','wallb','floorb','ceilb','hall','shell','ropes'): im[k]=(FB,im[k][1])
+    # 天花板：绳子盖住的几条，用旁边的木纹补上，不留空
+    FC=F4.copy(); H4_=112*4; v=np.maximum(im['ceilb'][1],cv2.dilate(ROPE,np.ones((1,9)))*(np.arange(SH[0])<108)[:,None])
+    for c_ in(877,923,1032,1080):
+        a0,a1=(c_-12)*4,(c_+13)*4; e=np.clip(np.minimum(np.arange(a1-a0),np.arange(a1-a0)[::-1])/10,0,1)[None,:,None]; FC[:H4_,a0:a1]=(FC[:H4_,a0:a1]*(1-e)+F4[:H4_,a0-104:a1-104]*e).astype(FC.dtype)
+    im['ceilb']=(HR(FC),v.astype(np.float32))
     for n in list(L)+['rail']:
         z='top_lights' if n=='rail' else n; a,al,b,K=hi(z); m=al>140; q=a.astype(np.float32)
         if n=='rail':
@@ -310,7 +323,7 @@ def pictures():
             for c in(681.5,766.5,849.5,929,1006.5,1085.5): m=m&(np.abs(X-c)>13)[None]
         i=L[z]; oth=cv2.dilate(sum((w[...,3]>25).astype(np.uint8) for y,w in L.items() if y!=z).clip(0,1),np.ones((5,5),np.uint8)); d=(full-i[...,:3]); g=((np.abs(d).max(-1)<40)&(i[...,3]>200)&(oth==0)).astype(np.float32)
         if n=='warfare': g[:]=0; q0=hi4(z)[0]
-        d=cv2.GaussianBlur(d*g[...,None],(0,0),1.6)[b[1]:b[3],b[0]:b[2]]; q=np.clip(q+cv2.resize(d,m.shape[::-1],interpolation=cv2.INTER_LINEAR),0,255)
+        sg=6 if n in('double_cabinet','long_display','work_table','corner_cabinet','test_tube_shelf','arch','rail') else 1.6; d=(cv2.GaussianBlur(d*g[...,None],(0,0),sg)/np.maximum(cv2.GaussianBlur(g,(0,0),sg),.25)[...,None])[b[1]:b[3],b[0]:b[2]]; q=np.clip(q+cv2.resize(d,m.shape[::-1],interpolation=cv2.INTER_LINEAR),0,255)
         if n=='warfare': Y,X=np.mgrid[0:m.shape[0],0:m.shape[1]]; m=m|((X/K+b[0]>1526)&(X/K+b[0]<1603)&(Y/K+b[1]>500)&(Y/K+b[1]<598))
         c,v=source(q,m,4*K,False); im[n]=(HR(c,b[0],b[1],K),HR(v,b[0],b[1],K)); KK[n]=K
     for n in BG:
@@ -324,7 +337,7 @@ if __name__=='__main__':
     
     for c in C:
         if c.get('raw'): continue
-        A=c['A'] if 'A' in c else proj(c['P']); l=lambda ax:np.linalg.norm(np.diff(A,axis=ax),axis=-1).sum(ax).max(); big=c.get('wall') in('back','left','right','ceil') and c['src' if 'src' in c else 'obj'] in('wallb','ceilb','bg','hall','floorb') or c.get('src')=='floorb'; lim=480 if big else 2400; K=KK.get(c.get('src') or c['obj'],4); q=lambda a,b:int(np.clip(max(a*K*1.02,b*170),6,min(4080,max(b*lim,24)))); z=dict(hall=.34,ceilb=.6,floorb=.8,wallb=.72 if c.get('wall')=='back' else .5).get(c.get('src') or c['obj'],1.) if max(c['w'],c['h'])>1 else 1.; z*=.6 if c['N'][...,1].mean()>.6 and 'A' in c else 1.; z*=.72 if (c.get('src') or c['obj']) in ROOM else .8; c['sz']=(max(6,int(z*q(l(1),c['w']))),max(4,int(z*q(l(0),c['h']))))
+        A=c['A'] if 'A' in c else proj(c['P']); l=lambda ax:np.linalg.norm(np.diff(A,axis=ax),axis=-1).sum(ax).max(); big=c.get('wall') in('back','left','right','ceil') and c['src' if 'src' in c else 'obj'] in('wallb','ceilb','bg','hall','floorb') or c.get('src')=='floorb'; lim=(1600 if min(c['w'],c['h'])<.3 else 480) if big else 2400; K=KK.get(c.get('src') or c['obj'],4); q=lambda a,b:int(np.clip(max(a*K*1.02,b*170),6,min(4080,max(b*lim,24)))); z=dict(hall=.34,ceilb=.6,floorb=.8,wallb=.72 if c.get('wall')=='back' else .5).get(c.get('src') or c['obj'],1.) if max(c['w'],c['h'])>1 else 1.; z*=.6 if c['N'][...,1].mean()>.6 and 'A' in c else 1.; z*=.72 if (c.get('src') or c['obj']) in ROOM else .8; z=1. if big and min(c['w'],c['h'])<.3 and (c.get('src') or c['obj'])=='ceilb' else z; c['sz']=(max(6,int(z*q(l(1),c['w']))),max(4,int(z*q(l(0),c['h']))))
     BASE['rim']=(84,82,70); BASE['plaster']=(38,30,18); BASE['floor']=(62,34,12); B=Brush(C,(0,-CD,CZ),art,im,TL,{},dens); B.run(); print('上色',round(time.time()-t0,1),'s'); m_=json.loads('{}')
     for t in('room','item'):
         D=[c for c in C if ((c.get('src') or c['obj']) in ROOM)==(t=='room')]; A=bleed(layout(D)); print('贴图',t,A.shape,len(D)); cv2.imwrite(f'gal_{t}.png',cv2.cvtColor(A,cv2.COLOR_RGBA2BGRA)); ps=[];uv=[];hm=[];hd=[];ix={};n=0

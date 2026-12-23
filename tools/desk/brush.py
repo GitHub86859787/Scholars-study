@@ -37,6 +37,9 @@ def tile(im,x0,y0,x1,y1,up=2.2):
 def source(im,mask,lim=6,erode=True):
     "一层画：颜色向外借几个像素，再远算没画"
     m=mask.astype(np.uint8); m=cv2.erode(m,np.ones((3,3))) if erode and m.sum()>500 else m; d,lab=cv2.distanceTransformWithLabels(1-m,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL); ys,xs=np.nonzero(m); q=np.zeros(lab.max()+1,int); q[lab[ys,xs]]=np.arange(len(ys)); j=q[lab]; return im[ys[j],xs[j],:3].astype(np.float32),np.clip((lim+2.5-d)/2.5,0,1).astype(np.float32)
+def exact(A,x,y):
+    "网格顶点的值插到每个贴图点。不能用 cv2.remap：它只有 1/32 格的精度，大面上会出方块"
+    A=np.asarray(A,np.float64); h,w=A.shape[:2]; f=lambda t,n:(lambda t:(lambda i:(i,t-i))(np.minimum(t.astype(int),max(n-2,0))))(np.clip(t.astype(np.float64),0,n-1)); (i,u),(j,v)=f(x,w),f(y,h); i1,j1=np.minimum(i+1,w-1),np.minimum(j+1,h-1); e=(None,)*(A.ndim-2); u=u[(slice(None),)+e]; v=v[(slice(None),None)+e]; R=A[:,i]*(1-u)+A[:,i1]*u; return (R[j]*(1-v)+R[j1]*v).astype(np.float32)
 def tris(c,n=0):
     h,w=c['P'].shape[:2]; i=np.arange(h*w).reshape(h,w)+n; a,b,e,f=i[:-1,:-1],i[1:,:-1],i[:-1,1:],i[1:,1:]; return np.stack([a,b,e,b,f,e],-1).reshape(-1,3)
 def lowf(col,w):
@@ -77,7 +80,7 @@ class Brush:
             if c.get('same') is not None: continue
             k=s.D*c.get('dens',1); c['tw'],c['th']=c['sz'] if 'sz' in c else (max(6,int(np.ceil(c['w']*k))),max(4,int(np.ceil(c['h']*k)))); h,w=c['th'],c['tw']; gy,gx=c['P'].shape[:2]
             def arc(ax): d=np.linalg.norm(np.diff(c['P'],axis=ax),axis=-1).max(1-ax); q=np.r_[0,np.cumsum(d+1e-7)]; return q/q[-1]
-            c['u'],c['v']=arc(1),arc(0); MX,MY=np.meshgrid(np.interp((np.arange(-2,w+2)+.5)/w,c['u'],np.arange(gx)).astype(np.float32),np.interp((np.arange(-2,h+2)+.5)/h,c['v'],np.arange(gy)).astype(np.float32)); g=lambda A:cv2.remap(A.astype(np.float32),MX,MY,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); P=g(c['P']).reshape(-1,3).astype(float); N=nrm(g(c['N']).reshape(-1,3).astype(float)); S=(h+4,w+4); m=c['mat']; n=len(P)
+            c['u'],c['v']=arc(1),arc(0); MX,MY=np.meshgrid(np.interp((np.arange(-2,w+2)+.5)/w,c['u'],np.arange(gx)).astype(np.float32),np.interp((np.arange(-2,h+2)+.5)/h,c['v'],np.arange(gy)).astype(np.float32)); g=lambda A:exact(A,MX[0],MY[:,0]); P=g(c['P']).reshape(-1,3).astype(float); N=nrm(g(c['N']).reshape(-1,3).astype(float)); S=(h+4,w+4); m=c['mat']; n=len(P)
             Ag=g(c['A']).reshape(-1,2).astype(np.float32) if 'A' in c else None
             if c.get('raw'): W=np.zeros(n); acc=np.zeros((n,3))
             elif Ag is not None: im,val=s.IM[c.get('src',c['obj'])]; W=samp(val,Ag).astype(float); acc=np.clip(samp(im,Ag),0,255)*W[:,None]

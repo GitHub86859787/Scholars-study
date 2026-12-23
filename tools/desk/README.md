@@ -14,3 +14,10 @@
 - 两间共用 `brush.py`（上色）、`geo.py`（形状）、`room.js` + `page_room.html`（查看器）。藏品室贴图按 0.55 次幂存，查看器里还原，避免暗部被压缩吃掉。
 - `gallery_truth.npz` 是藏品室原图画面，用来取色和比对。
 - 这些页面还没有接进正式主界面。
+
+## 重描和补细节（藏品室）
+
+1. `redraw.py` / `redraw_all.py`：原图放大四倍重描，放在 `hires/`。
+2. `art_*.py`：在重描的画上补细节，放在 `rich/`（模型和运行环境不在仓库里）。`art_patch.py` 改正画错的小地方，`art_coin.py` 刻“開元通寶”。
+3. `art_sam.py` + `art_figures.py`：勾出人物、动物的轮廓（`rich/fig.npz`），并把背景里同一块补上（`rich/*_bg.webp`）。两边必须一起重做，否则会缺人缺腿。
+4. `gallery.py 210` → `packgal.py` → `gallery3d.html`。
