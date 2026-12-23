@@ -42,7 +42,7 @@ back=Wall('back',BL,BR,HR,[(385,358),(728,358),(728,998),(385,998)],(0,-1))
 nl=lambda a,b:(lambda v:(v[1],-v[0]))(np.asarray(b)-np.asarray(a))   # 沿墙走时右手边是屋里
 left=Wall('left',LF,BL,HR,[(20,281),(385,358),(385,990),(20,1087)],nl(LF,BL)); right=Wall('right',BR,RF,HR,[(728,358),(940,205),(940,1240),(728,998)],nl(BR,RF))
 LE,RE=np.array([-2.35,YF]),np.array([3.1,YF]); lfr=Wall('lfront',LE,LF,HR,[(-460,-150),(20,281),(20,1087),(-460,1900)],nl(LE,LF)); rfr=Wall('rfront',RF,RE,HR,[(940,205),(1420,-300),(1420,2000),(940,1240)],nl(RF,RE))
-PLAN=np.array([BL,BR,RF,RE,LE,LF])
+FS=(2790,2008); frt=Wall('front',RE,LE,HR,[(0,0),(1,0),(1,1),(0,1)],(0,1)); PLAN=np.array([BL,BR,RF,RE,LE,LF])
 def backwall():
     W=back; cols=[(391,457),(469,535),(548,614),(628,694)]; rows=[(409,451),(460,503),(512,558),(567,611),(619,663),(672,713),(722,764),(773,862),(873,918)]; xs=[385]+[v for c in cols for v in c]+[708]; y0,y1=409,975; R=lambda a,b,c,d:[(a,c),(b,c),(b,d),(a,d)]
     for a,b in zip(xs[::2],xs[1::2]): face(W,R(a,b,408,975),.0,1,6)
@@ -59,8 +59,8 @@ def backwall():
 def leftwall():
     W=left; face(W,[(20,281),(385,358),(385,990),(20,1087)],0,8,8,'plaster')
     slab(W,[(20,281),(385,358),(385,372),(20,297)],.12,nu=6); slab(W,[(20,297),(385,372),(385,387),(20,313)],.07,nu=6); slab(W,[(20,1031),(385,957),(385,990),(20,1087)],.05,'stone',nu=6); slab(W,[(20,1028),(385,955),(385,967),(20,1044)],.065,'stone',nu=6)
-    for i,n in enumerate(['papers','wall_civilization','wall_cosmos','wall_earth','wall_elements','wall_evolution','wall_human']):
-        a=PO[n][...,3]>30; ys,xs=np.nonzero(a); x0,x1,y0,y1=xs.min()-1,xs.max()+2,ys.min()-1,ys.max()+2; c=face(W,[(x0,y0),(x1,y0),(x1,y1),(x0,y1)],.012+.006*(i>0),6,6,'paper',src=n,dens=1.35); al=PO[n][...,3].astype(np.float32)/255; c['cut']=lambda P,p,al=al:np.clip((samp(al,p,False)-.35)*4,0,1)
+    for i,(n,q) in enumerate(ITEMS.items()):   # 墙上每张纸都是重画的（posters.py），一张张钉上去
+        t=n[0]=='t' or n in('c1','c2','c3'); q=np.float64(q); sz=W.sz(q); im=cv2.imread(f'study/w_{n}.png',-1); im=np.dstack([np.zeros((864,504,3),np.uint8),np.full((864,504),255,np.uint8)]) if im is None else im; d=.010+.003*(n[0]=='n')+.0035*(i%3)*(n[0]=='n') if not t else .006; c=face(W,q,d,6,6,'paper',src='wallall'); a=im[...,3].astype(np.float32)/255; h,w=a.shape; H=cv2.getPerspectiveTransform(np.float32(q),np.float32([(0,0),(w,0),(w,h),(0,h)])); c['poster']=n; c['sz']=(w,h) if not t else (w*3//4,h*3//4); c['cut']=lambda P,p,a=a,H=H,t=t:np.clip((samp(a,(ap(H,p)-.5).astype(np.float32),False)-(.0 if t else .3))*(1.6 if t else 3),0,1); c['noocc']=1
     # 看不见的前半段：同一面墙接着画
     W=lfr; g=W.w(np.stack(np.meshgrid(np.linspace(0,W.L,17),np.linspace(HR,0,13)),-1)); sz=np.stack(np.meshgrid(np.linspace(0,W.L,17),np.linspace(HR,0,13)),-1); H=W.pic(sz); mirr=left.pic(np.stack([left.L-.06-np.abs((sz[...,0]+.62)%1.24-.62),sz[...,1]],-1)); c=sheet(g,mirr,'plaster',W.n,H=H,wall=W.name,src='bgl')
     for z0,z1,d in((HR,HR-.10,.12),(HR-.10,HR-.2,.07)): strip(W,z0,z1,d,'wood')
@@ -91,12 +91,8 @@ def rightwall():
     LV=lambda x,t:(946+(x-745)*.64)*(1-t)+(1012+(x-745)*1.12)*t
     for x0,x1 in((752,789),(799,842),(853,904)): slab(W,q(x0,x1,.12,.74),.02)
     slab(W,q(730,938,.86,1.),.05,nu=6); slab(W,[(728,358),(940,205),(940,226),(728,374)],.13,nu=6); slab(W,[(728,374),(940,226),(940,250),(728,392)],.08,nu=6); slab(W,[(912,262),(939,244),(939,1236),(912,1200)],.05,nv=6)
-    W=rfr; sz=np.stack(np.meshgrid(np.linspace(0,W.L,17),np.linspace(HR,0,17)),-1); m_=np.stack([right.L-.05-np.abs((sz[...,0]+.12)%.24-.12),sz[...,1]],-1); sheet(W.w(sz),None,'wood',W.n,H=W.pic(sz),wall=W.name,raw=1,ink=0)
-    for z0,z1,d in((HR,HR-.10,.13),(HR-.10,HR-.22,.08),(1.12,1.0,.10),(.16,0,.05)): strip(W,z0,z1,d,'wood')
-    for s0 in np.arange(.12,W.L-.3,.62):
-        for z0,z1 in((.90,.24),(2.36,1.24),(3.60,2.46)):
-            p=np.array([(s0,z0),(s0+.5,z0),(s0+.5,z1),(s0,z1)]); P=lambda q,d,a=1,b=1:np.array([[W.w(q[0],d),W.w(q[1],d)],[W.w(q[3],d),W.w(q[2],d)]]); H=W.pic(p); sheet(P(p,.02),None,'wood',W.n,H=np.array([[H[0],H[1]],[H[3],H[2]]]),wall=W.name,raw=1)
-            for j in range(4): l=np.stack([p[j],p[(j+1)%4]]); h=W.pic(l); sheet(np.stack([W.w(l,.02),W.w(l,0)]),None,'wood',('c',W.w(p.mean(0),.01)),H=np.stack([h,h]),wall=W.name,raw=1)
+    W=rfr; sz=np.stack(np.meshgrid(np.linspace(0,W.L,17),np.linspace(HR,0,17)),-1); fw=5.45; u=np.stack([(.02+np.clip(sz[...,0]/W.L,0,1)*.30)*FS[0],(1-sz[...,1]/HR)*FS[1]],-1); c=sheet(W.w(sz),u,'wood',W.n,H=W.pic(sz),wall=W.name,src='front'); c['noocc']=1
+    W=frt; sz=np.stack(np.meshgrid(np.linspace(0,W.L,33),np.linspace(HR,0,25)),-1); u=np.stack([sz[...,0]/W.L*FS[0],(1-sz[...,1]/HR)*FS[1]],-1); P=W.w(sz); c=sheet(P,u,'wood',W.n,H=P2(P),wall='front',src='front'); c['noocc']=1
 # ---------- 天花：主梁与横梁的交点对出透视 ----------
 XB=lambda i:.34+.85*(i-2); YB=lambda k:float(BL[1])-.72*k
 ys_=[318,277,228,168,100,12]; mx_={0:[None,110,75,38,None,None],1:[289,273,255,234,208,178],2:[441,440,439,438,436,434],3:[595,608,623,641,663,687],4:[746,771,803,841,885,None]}
@@ -136,6 +132,7 @@ def art(c,P):
     if o in VIEW: P0,px,s,e,tau,n=VIEW[o]; q=P-P0; return np.stack([px[0]+s*(q@e),px[1]-s*q[:,2]+tau*s*(q@np.array([n[0],n[1],0]))/max(np.hypot(n[0],n[1]),1e-6)],-1)
     return P2(P)
 SY={}
+from wallitems import Q as ITEMS
 def chandelier():
     s=190.; X,Y=XB(2),YB(3); z=lambda y:HR-.02-(y-222)/s; M=T(X,Y,0); tau=.42
     def V(n,dy=0): view(n,(X,Y,z(440)),(441.5,440+dy),s,tau=tau); SY[n]=[mir((X,Y),0)]
@@ -169,7 +166,7 @@ def books():
     for n,m,sp,fr in(('psychology_book','red',(483,495),(495,520.5)),('philosophy_book','olive',(566,577),(577,600.5)),('sociology_book','green',(640,650),(650,678.5))):
         x0,x1,x2=sp[0],sp[1],fr[1]; yb,yt=858.5,801.5; yaw=np.radians(24 if n[1]!='h' else 30); s=163.3; w=(x2-x1)/s/np.cos(yaw); t=.105 if n[1]!='h' else .09; h=(yb-yt)/s; o=n; SY[o]=[]; c0=W.at((x1,862),-.045); ex=np.array([np.cos(yaw),np.sin(yaw),0])if 1 else 0; ey=np.array([-np.sin(yaw),np.cos(yaw),0]); K_=np.array([0,0,1.]); q=lambda a,b,c:c0+ex*a+ey*b+K_*c
         def F(p,A,mat,out,**k): sheet(np.array([[p[0],p[1]],[p[3],p[2]]]),None if A is None else np.array([[A[0],A[1]],[A[3],A[2]]],float),mat,out,obj=o,wall='back',dens=2.6,**k)
-        f=.006; F([q(0,0,h),q(w,0,h),q(w,0,0),q(0,0,0)],[(x1,yt),(x2,yt-.5),(x2,yb-1),(x1,yb)],m,-ey,src=n); F([q(0,t,h),q(0,0,h),q(0,0,0),q(0,t,0)],[(x0,yt-.5),(x1,yt),(x1,yb),(x0,yb-1)],m,-ex,src=n); F([q(0,t,h),q(w,t,h),q(w,0,h),q(0,0,h)],[(x0+3,797.5),(x2-2,797.5),(x2-.5,yt-.5),(x1,yt)],'pages',K_,src=n)
+        f=.006; F([q(0,0,h),q(w,0,h),q(w,0,0),q(0,0,0)],[(x1,yt),(x2,yt-.5),(x2,yb-1),(x1,yb)],m,-ey,src=n,cover=n); F([q(0,t,h),q(0,0,h),q(0,0,0),q(0,t,0)],[(x0,yt-.5),(x1,yt),(x1,yb),(x0,yb-1)],m,-ex,src=n,cover=n+'_spine'); F([q(0,t,h),q(w,t,h),q(w,0,h),q(0,0,h)],[(x0+3,797.5),(x2-2,797.5),(x2-.5,yt-.5),(x1,yt)],'pages',K_,src=n)
         z=[(x2,yt),(x2,yt),(x2,yb),(x2,yb)]
         for p,mm,ou in(([q(w,0,h),q(w,t,h),q(w,t,0),q(w,0,0)],'pages',ex),([q(w,t,h),q(0,t,h),q(0,t,0),q(w,t,0)],m,ey)): F(p,None,mm,ou,raw=1,H=np.array([[z[0],z[1]],[z[3],z[2]]],float))
 def armchair():
@@ -198,7 +195,7 @@ def pictures():
         if n=='cbody' or n.startswith('arm'): im[n]=s_
     return im
 PO={n:rd('L_'+n) for n in('papers','wall_civilization','wall_cosmos','wall_earth','wall_elements','wall_evolution','wall_human','psychology_book','philosophy_book','sociology_book')}
-WALLS=dict(back=back,left=left,right=right,lfront=lfr,rfront=rfr)
+WALLS=dict(front=frt,back=back,left=left,right=right,lfront=lfr,rfront=rfr)
 def build():
     geo.C.clear(); backwall(); leftwall(); rightwall(); ceiling(); floor(); chandelier(); sconce('s1',right,732,690,1.,0,(747,718)); sconce('s2',right,912,883,1.13,0,(929,915)); walllamp(); books(); armchair(); return geo.C
 if __name__=='__main__':

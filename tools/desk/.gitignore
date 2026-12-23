@@ -16,3 +16,7 @@ gallery3d.html
 galg.png
 gal_*.png
 gal_*.npz
+study/room.*
+study/paper.*
+study/item.*
+study/walls.json

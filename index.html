@@ -301,7 +301,7 @@ body.in3d .room .hotspot { pointer-events:none; }
 <script src="three.min.js"></script>
 <script src="room3d_config.js"></script>
 <script src="room3d.js"></script>
-<script src="gallery3d.js"></script>
+<script src="walk3d.js"></script>
 <script>
 // ============================================================
 // DATA
@@ -935,7 +935,7 @@ setTimeout(() => document.getElementById('hint').classList.add('hide'), 5000);
 let mode3D = Room3D.supported();
 function in3D() { return mode3D && !!ROOM3D_CONFIG[currentRoom]; }
 const $id = id => document.getElementById(id);
-const LINKS = { celestial:'./cosmos.html', map:'./history.html', microscope:'./life.html', diorama_oxygen:'./life.html', diorama_cambrian:'./life.html', diorama_dinosaur:'./life.html', board_cosmos:'./cosmos.html', board_stars:'./cosmos.html', board_elements:'./cosmos.html' };
+const LINKS = { galaxy:'./cosmos.html', celestial:'./cosmos.html', map:'./history.html', microscope:'./life.html', diorama_oxygen:'./life.html', diorama_cambrian:'./life.html', diorama_dinosaur:'./life.html', board_cosmos:'./cosmos.html', board_stars:'./cosmos.html', board_elements:'./cosmos.html' };
 
 function openThing(key) {
   if (LINKS[key]) window.location.href = LINKS[key];
@@ -964,10 +964,14 @@ function tap3D(room, hit, held) {
     const by = items.map(h => [gap(h, x, y), h]).filter(q => q[0] < 22 * hit.px && q[1].w * hit.px < 60 * hit.px * hit.px * 3).sort((a, b) => a[0] - b[0])[0];
     key = on ? on.key : (!at('board') && by) ? by[1].key : null;
   }
-  // 新藏品室：点展品走到跟前，再点一次打开；点拱门回书房；点地板就走过去
+  // 新版房间：点东西走到跟前，再点一次打开；点门去另一间；点地板、墙就走过去
   if (Room3D.model) {
-    if (hit.door && x < 215) walk3D('arch').then(() => { if (Room3D.view === 'arch') gotoRoom('study'); });
-    else if (key) { if (Room3D.near(key)) openThing(key); else walk3D(key); }
+    if (room === 'study') {
+      const other = near ? hit.door : (at('goto-gallery') && x > 870 || x > 934); key = Room3D.spot(x, y) || key;
+      if (other && !near) { gotoRoom('gallery'); return; }
+      if (other) { walk3D('door').then(() => { if (Room3D.view === 'door') gotoRoom('gallery'); }); return; }
+    } else if (hit.door && x < 215) { walk3D('arch').then(() => { if (Room3D.view === 'arch') gotoRoom('study'); }); return; }
+    if (key) { if (Room3D.near(key)) openThing(key); else walk3D(key); }
     else if (hit.floor || hit.wall) walk3D(hit.floor || hit.wall);
     return;
   }

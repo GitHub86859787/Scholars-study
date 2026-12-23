@@ -86,7 +86,7 @@ class Brush:
             elif Ag is not None: im,val=s.IM[c.get('src',c['obj'])]; W=samp(val,Ag).astype(float); acc=np.clip(samp(im,Ag),0,255)*W[:,None]
             else:
                 col,W=s.look(c,P,N); acc=col*W[:,None]
-                for M in c.get('sym',[])+s.sym.get(c['obj'],[]):
+                for M in ([] if c.get('nosym') else c.get('sym',[])+s.sym.get(c['obj'],[])):
                     if W.min()>.98: break
                     q=np.nonzero(W<.98)[0]; a,b=s.look(c,xf(M,P[q]),nrm(N[q]@M[:3,:3].T)); b=b*(1-W[q]); acc[q]+=a*b[:,None]; W[q]+=b
             acc=acc.reshape(S+(3,)); W=W.reshape(S); ao=np.ones(S)
@@ -113,7 +113,7 @@ class Brush:
             if W.max()>.5 and W.min()<.98 and not c.get('nolow'): lp,lw=lowf((acc/np.maximum(W,1e-3)[...,None]).astype(np.float32),(W*(W>.5)).astype(np.float32)); lf=cv2.GaussianBlur(f.astype(np.float32),(0,0),8); f=f*(1+lw[...,None]*(np.clip((lp+4)/(lf+4),.3,2.4)-1))
             k=s.D*c.get('dens',1)/430
             if c.get('tuft') and min(S)>30:
-                v_,u_=np.mgrid[0:S[0],0:S[1]].astype(np.float32); nu=max(2,round(c['w']/.15)); nv=max(2,round(c['h']/.15)); a=u_/S[1]*nu; b=v_/S[0]*nv; d1=np.abs((a+b+.5)%1-.5); d2=np.abs((a-b+.5)%1-.5); px=S[1]/nu/1.45; d=np.minimum(d1,d2)*px; q=max(k,.5); f=f*(.62+.62*np.clip(d/(px*.42),0,1)**.7)[...,None]*(1-.8*np.clip(2.6*q-d,0,1))[...,None]; f=np.where((np.hypot(d1,d2)*px<3.0*q)[...,None],np.array(BASE[m])*1.15,f)
+                v_,u_=np.mgrid[0:S[0],0:S[1]].astype(np.float32); nu=max(2,round(c['w']/.15)); nv=max(2,round(c['h']/.15)); a=u_/S[1]*nu; b=v_/S[0]*nv; d1=np.abs((a+b+.5)%1-.5); d2=np.abs((a-b+.5)%1-.5); px=S[1]/nu/1.45; d=np.minimum(d1,d2)*px; q=max(k,.5); f=f*(.62+.62*np.clip(d/(px*.42),0,1)**.7)[...,None]*(1-.55*np.clip(2.2*q-d,0,1))[...,None]; f=np.where((np.hypot(d1,d2)*px<3.0*q)[...,None],np.array(BASE[m])*1.15,f)
             if c.get('ink',1) and s.ink and W.min()<.98:
                 q=max(k,.55); yy=np.minimum(np.arange(-2,h+2)+.5,h-.5-np.arange(-2,h+2)); xx=np.minimum(np.arange(-2,w+2)+.5,w-.5-np.arange(-2,w+2)); d=np.minimum.outer(np.maximum(yy,0),np.maximum(xx,0))/q; nz=cv2.GaussianBlur(rg.normal(size=S).astype(np.float32),(0,0),5*q+1); nz/=nz.std()+1e-6; f=f*(1-.85*np.clip(2.3-d,0,1)[...,None])+(np.clip(1.4-np.abs(d-3.4),0,1)*np.clip(nz*.9+.15,0,1)*np.clip(lit,.2,1))[...,None]*np.array([120,72,18])*(.75*c.get('dim',1.) if m in('wood','leather','tan') else .1)
             c['img']=np.clip(np.dstack([acc+f*(1-W)[...,None],al*255]),0,255).astype(np.uint8); c['cov']=float((W>.5).mean())
@@ -121,12 +121,24 @@ def layout(C,Wd=4096):
     L=[c for c in C if c.get('same') is None]
     for c in L:   # 又高又瘦的横过来放，省地方
         c['rot']=c['th']>c['tw']*1.2 and c['th']>120
-    x=y=row=0
+    sky=[(0,0,Wd)]; H=0   # 天际线排法：每块放到能放下的最低处
     for c in sorted(L,key=lambda c:-(c['tw'] if c['rot'] else c['th'])):
-        w,h=(c['th'],c['tw']) if c['rot'] else (c['tw'],c['th']); w+=4; h+=4
-        if x+w>Wd: x=0; y+=row; row=0
-        c['ax'],c['ay']=x,y; x+=w; row=max(row,h)
-    H=y+row; A=np.zeros((H,Wd,4),np.uint8)
+        w,h=(c['th'],c['tw']) if c['rot'] else (c['tw'],c['th']); w+=4; h+=4; best=None
+        for i,(x,_,_) in enumerate(sky):
+            if x+w>Wd: break
+            y=0; k=i; e=x
+            while e<x+w: y=max(y,sky[k][1]); e=sky[k][0]+sky[k][2]; k+=1
+            if best is None or (y,x)<best: best=(y,x)
+        y,x=best; c['ax'],c['ay']=x,y; H=max(H,y+h); o=[]
+        for a,b,l in sky:
+            if a<x: o.append((a,b,min(l,x-a)))
+            if a+l>x+w: q=max(a,x+w); o.append((q,b,a+l-q))
+        o.append((x,y+h,w)); o.sort(); m=[o[0]]
+        for a,b,l in o[1:]:
+            if m[-1][1]==b: m[-1]=(m[-1][0],b,m[-1][2]+l)
+            else: m.append((a,b,l))
+        sky=m
+    A=np.zeros((H,Wd,4),np.uint8)
     for c in L: i=np.rot90(c['img'],-1) if c['rot'] else c['img']; A[c['ay']:c['ay']+i.shape[0],c['ax']:c['ax']+i.shape[1]]=i
     return A
 def bleed(A):

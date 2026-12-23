@@ -2,7 +2,7 @@
 // layers：点到这一层等于点到什么；其余位置沿用图片版的热区。lights：灯火（x,y,远近,光晕半径）。
 window.ROOM3D_CONFIG = {
   study: {
-    files: 20, depth: 5.6, sway: .62, fit: 'width',
+    files: 5, depth: 5.6, sway: .62, fit: 'width',
     views: {
       wall: { box: [30, 500, 372, 960], d: 6.4, label: '世界模型墙 · 点一张海报' },
       desk: { box: [165, 1035, 600, 1420], d: 3.8, label: '书桌' },
