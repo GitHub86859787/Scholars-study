@@ -1,5 +1,5 @@
 "把书房装配成软件用的文件：room/study3d.json、.bin 和贴图（_m 是手机用的小一号）"
-import json,cv2,numpy as np,sys
+import gzip,json,cv2,numpy as np,sys
 from cam import P2,proj,K
 from packroom import fit
 R='../../room/study3d'; d=np.load('study/item.npz'); s=np.load('study/room.npz'); w=np.load('study/paper.npz'); W=json.load(open('study/walls.json')); inn=lambda h:(h[:,0]>0)&(h[:,0]<941)&(h[:,1]>0)&(h[:,1]<1672)
@@ -29,6 +29,6 @@ a,b=box(C_,'ball'); c=(a+b)/2; item('celestial',c+[0,-.28,.05],.68,.8,[-.25,-1,.
 for k in('psychology','philosophy','sociology'): a,b=box(S_,k+'_book'); c=(a+b)/2; item(k,c,.34,.42,[0,-1,.15])
 a,b=box(S_,'armchair'); item('sofa',(a+b)/2,.9,1.,[-.75,-.9,.45],q=[_P(np.array([[a[0],a[1],b[2]],[b[0],a[1],b[2]],[b[0],a[1],a[2]],[a[0],a[1],a[2]]])).round(1).tolist()])
 q=np.float64([(768,403),(910,403),(910,1018),(768,912)]); z=SH.right.sz(np.float64([(768,912),(768,620),(846,403),(910,700),(910,1018)])); a,b=z.min(0),z.max(0); item('window',SH.right.w((a+b)/2),b[0]-a[0],b[1]-a[1],SH.right.n,q=[q.tolist()])
-item('door',[.375,SH.YF,1.5],1.7,2.6,[0,1,0]); sc['items']=I; sc['plan']=SH.PLAN.round(3).tolist(); open(R+'.bin','wb').write(b''.join(B)); json.dump(dict(scene=sc,mesh=M),open(R+'.json','w'),separators=(',',':')); print('相机',q.round(2),'字节',n)
+item('door',[.375,SH.YF,1.5],1.7,2.6,[0,1,0]); sc['items']=I; sc['plan']=SH.PLAN.round(3).tolist(); open(R+'.bin','wb').write(b''.join(B)); open(R+'.bin.gz','wb').write(gzip.compress(b''.join(B),9,mtime=0)); json.dump(dict(scene=sc,mesh=M),open(R+'.json','w'),separators=(',',':')); print('相机',q.round(2),'字节',n)
 for t in('room','paper','item'):
     k=.75 if t=='paper' else .6; i=cv2.imread(f'study/{t}.png',-1).astype(np.float32); al=i[...,3]; o=255*(i[...,:3]/255)**.55+cv2.GaussianBlur(np.random.default_rng(5).normal(0,1,i.shape[:2]).astype(np.float32),(0,0),.7)[...,None]*3.5; i=np.dstack([o,al]).clip(0,255).round().astype(np.uint8); cv2.imwrite(f'{R}_{t}.webp',i,[1 if 0 else cv2.IMWRITE_WEBP_QUALITY,88]); j=cv2.resize(i,None,fx=k,fy=k,interpolation=cv2.INTER_AREA); cv2.imwrite(f'{R}_{t}_m.webp',j,[cv2.IMWRITE_WEBP_QUALITY,87]); print(t,i.shape,j.shape)

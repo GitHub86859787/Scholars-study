@@ -79,10 +79,12 @@
   }
   let lost = 0;
   const get = async (f, k) => { const r = await fetch('room/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); const o = await r[k](); hooks.tick && hooks.tick(); return o; };
-  const files = n => [n + '3d.json', n + '3d.bin', ...SPEC[n].tex.map(t => n + '3d_' + t + (coarse ? '_m' : '') + '.webp')];
+  // 模型文件取压缩过的（小一半多），太旧的浏览器不会解压，就取原文件
+  const ZIP = 'DecompressionStream' in window, unzip = b => { const u = new Uint8Array(b); return ZIP && u[0] === 31 && u[1] === 139 ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; };
+  const files = n => [n + '3d.json', n + '3d.bin' + (ZIP ? '.gz' : ''), ...SPEC[n].tex.map(t => n + '3d_' + t + (coarse ? '_m' : '') + '.webp')];
   async function build(NAME) {
     const sp = SPEC[NAME], F = files(NAME), img = async f => { const b = await get(f, 'blob'); try { return await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch (e) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); }); } };
-    const [J, bin, ...im] = await Promise.all([get(F[0], 'json'), get(F[1], 'arrayBuffer'), ...F.slice(2).map(img)]), S = J.scene; canvas();
+    const [J, bin, ...im] = await Promise.all([get(F[0], 'json'), get(F[1], 'arrayBuffer').then(unzip), ...F.slice(2).map(img)]), S = J.scene; canvas();
     if (Math.max(...im.map(a => a.height)) > R.capabilities.maxTextureSize) throw new Error('贴图超过这台设备的上限');
     const tx = i => { const t = new T.Texture(i); t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); t.flipY = false; t.premultiplyAlpha = false; t.needsUpdate = true; return t; }, ts = {}; sp.tex.forEach((t, i) => ts[t] = tx(im[i]));
     const U = { k: { value: 1 }, hs: { value: new T.Vector4() } }, sc = new T.Scene(), groups = [], all = [];
