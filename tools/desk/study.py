@@ -1,5 +1,6 @@
 """书房总装：把 model.py（书桌一组）和 shell.py（房间）用重描过的 4 倍画上色，海报、地图、地球仪、书页换成新画的内容。
 用法：python study.py  →  study/ 下 room（房间）、paper（墙上的纸）、item（桌椅、地球仪、地毯）三套 .png 和 .npz"""
+from ink import fbm
 import numpy as np,cv2,json,os,sys,time
 import shell as SH, geo, model
 from brush import *; from cam import *; from geo import *
@@ -68,9 +69,9 @@ def desk(dens=780):
     B.run(); Z('桌面上色',len(C))
     for c in C:
         o=c['obj']; O=c['img'][...,:3].astype(np.float32); T=None
-        if o=='map': T=fitto(rd4('w_desk.png')[9:-9,9:-9],c); s=.10*1500; tone=.35
-        elif o=='ball': T=ballart(c); s=.05*1200; tone=.15
-        elif c['mat']=='page' and o in('book1','book2','book3'): T=fitto(rd4(f'w_{o}.png')[4:-4,4:-4],c); s=.05*2600; tone=.6
+        if o=='map': T=fitto(rd4('w_desk.png')[9:-9,9:-9],c); s=.10*1500; tone=.95
+        elif o=='ball': T=ballart(c); T=np.clip(T*np.array([1.,1.02,.72]),0,255); s=.07*1200; tone=.75
+        elif c['mat']=='page' and o in('book1','book2','book3'): T=fitto(rd4(f'w_{o}.png')[4:-4,4:-4],c); s=.05*2600; tone=.95
         if T is not None: c['img'][...,:3]=relight(T,O,s,tone=tone)
         if o=='ball': g=np.interp(np.arange(O.shape[0])/O.shape[0],[0,.52,.72,1],[1,1,.5,.25])[:,None,None]; c['img'][...,:3]=c['img'][...,:3]*g
     for c in C: c['hd']=lambda c:proj(K,c['P'].reshape(-1,3)-(OF[c['obj']][0] if c['obj'] in OF else 0))[:,2]+c.get('db',0); c['HM']=lambda c:deskart(c,c['P'].reshape(-1,3))
@@ -105,12 +106,15 @@ def room(dens=400):
     def seen(P,N,c,k=.003): B.eye=K['C'] if c['obj'] not in SH.VIEW else P+SH.VIEW[c['obj']][5]*6; return s0(P,N,c,k)
     B.seen=seen; B.run(); Z('房间上色',len(C)); LT=im['wallall'][0]
     for c in C:
-        if c.get('cover'): c['img'][...,:3]=np.clip(relight(fitto(rd4(f"w_{c['cover']}.png"),c),c['img'][...,:3].astype(np.float32),c['tw']*.35,lo=.3,hi_=1.5,tone=0)*1.12,0,255)
+        if c.get('cover'): c['img'][...,:3]=np.clip(relight(fitto(rd4(f"w_{c['cover']}.png"),c),c['img'][...,:3].astype(np.float32),c['tw']*.35,lo=.3,hi_=1.6,tone=.9)*1.08,0,255)
+        if c['mat']=='lampglass' and c.get('glow'):   # 灯罩玻璃：中间火苗最亮，上下收成琥珀色
+            h=c['img'].shape[0]; v=np.linspace(0,1,h); z=c['P'][...,2].mean(1); v=v if z[0]>z[-1] else v[::-1]; v=np.interp(v,[0,1],[0,1]); q=np.stack([np.interp(v,[0,.25,.5,.72,1],k) for k in([92,214,255,255,150],[44,132,226,206,70],[8,34,140,92,12])],-1); g=fbm(h,c['img'].shape[1],14,3); c['img'][...,:3]=np.clip(q[:,None]*(.93+.14*g[...,None]),0,255)
         n=c.get('poster')
         if not n: continue
-        O=c['img'][...,:3].astype(np.float32); f={'civ1':'civ1b','civ2':'civ2','civ3':'civ3b'}.get(n); T=fitto(cv2.imread(f'rich/s_{f}.webp')[...,::-1] if f else rd4(f'w_{n}.png'),c); w=c['tw']
-        if n[0]=='t' or n in('c1','c2','c3'): c['img'][...,:3]=np.clip(T*np.clip((lambda q:q/q.max())(lum(O,w*.3).mean(2,keepdims=True)),.55,1)*(.8 if n!='t_map' else .5),0,255)
-        else: c['img'][...,:3]=relight(T,O,w*.32,lo=.2,hi_=1.25,tone=.35)
+        O=c['img'][...,:3].astype(np.float32); f={'civ1':'civ1b','civ2':'civ2','civ3':'civ3b'}.get(n); T=fitto(cv2.imread(f'rich/s_{f}.webp')[...,::-1] if f else rd4(f'w_{n}.png'),c); w=c['tw']; ti=n[0]=='t' or n in('c1','c2','c3')
+        if ti: q=int(max(1,c['th']/26)); k=cv2.getStructuringElement(2,(2*q+1,)*2); al=c['img'][...,3]; T=np.where((al>90)[...,None],T,cv2.dilate(T*(al>90)[...,None],k)); c['img'][...,3]=cv2.dilate(al,k)   # 标题描粗一点，远看不断笔
+        if n[0]=='t' or n in('c1','c2','c3'): c['img'][...,:3]=np.clip(T*np.clip((lambda q:q/q.max())(lum(O,w*.3).mean(2,keepdims=True)),.55,1)*(1. if n!='t_map' else .6),0,255)
+        else: c['img'][...,:3]=relight(T,O,w*.32,lo=.2,hi_=1.6,tone=.9)
     dep=lambda c:proj(K,c['P'].reshape(-1,3))[:,2] if c.get('src')=='floor' or c['obj']=='armchair' else np.full(c['P'].shape[0]*c['P'].shape[1],-1.)
     for c in C: c['hd']=dep; c['HM']=lambda c:SH.art(c,c['P'].reshape(-1,3))
     return C
