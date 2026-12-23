@@ -17,7 +17,7 @@ class Net(nn.Module):
 def load(k):
     d=torch.load(f'../dl/RealESRGAN_x4plus{"_anime_6B" if k=="anime" else ""}.pth',map_location='cpu',weights_only=True); n=Net(6 if k=='anime' else 23); n.load_state_dict(d.get('params_ema',d)); return n.eval()
 G=.55
-def up(net,a,t=192,p=12):
+def up(net,a,t=192,p=12,G=G):
     "暗画先提亮再放大，放大完还原"
     a=(np.asarray(a,np.float32)/255)**G; h,w=a.shape[:2]; o=np.zeros((h*4,w*4,3),np.float32); b=np.pad(a,((p,p),(p,p),(0,0)),'reflect')
     with torch.inference_mode():

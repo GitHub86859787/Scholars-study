@@ -6,7 +6,7 @@ BASE=dict(wood=(88,52,22),leather=(92,56,22),tan=(150,92,34),cloth=(82,86,84),br
 rg=np.random.default_rng(1)
 class HR:
     "重描过的高清画：a 是 k 倍精度的一块，左上角对应原图的 (x,y)；外面当作没画"
-    def __init__(s,a,x=0,y=0,k=4): s.a,s.x,s.y,s.k=a,x,y,k; s.ndim=a.ndim
+    def __init__(s,a,x=0,y=0,k=4): s.a,s.x,s.y,s.k=a,x,y,float(k); s.ndim=a.ndim
     def at(s,p): return ((np.asarray(p,np.float32)-np.float32([s.x,s.y])+.5)*s.k-.5).astype(np.float32)
 def samp(t,a,sharp=True):
     if isinstance(t,HR):
