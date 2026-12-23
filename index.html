@@ -143,15 +143,14 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 #loadingScreen .lt-progress { font-size:10px; letter-spacing:3px; opacity:0.35; margin-top:14px; font-variant-numeric:tabular-nums; }
 
 /* ============= 立体房间 ============= */
-#room3d { position:absolute; inset:0; width:100%; height:100%; display:none; z-index:20; outline:none; }
-body.in3d #room3d { display:block; }
+#room3d, #gallery3d { position:absolute; inset:0; width:100%; height:100%; display:none; z-index:20; outline:none; }
+body.in3d:not(.gallery3d) #room3d, body.in3d.gallery3d #gallery3d { display:block; }
 body.in3d .room { visibility:hidden; pointer-events:none; }
 body.in3d .room .hotspot { pointer-events:none; }
-.edge-btn { position:absolute; z-index:105; top:46%; background:rgba(20,14,8,0.55); border:1px solid rgba(212,184,122,0.35); color:#d4b87a; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:13px; letter-spacing:3px; writing-mode:vertical-rl; padding:16px 8px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .4s; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
+.edge-btn { position:absolute; z-index:105; top:46%; background:rgba(20,14,8,0.55); border:1px solid rgba(212,184,122,0.35); color:#d4b87a; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:26px; line-height:1; padding:16px 9px 20px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .4s; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
 .edge-btn.show { opacity:.92; pointer-events:auto; }
 #toGallery { right:0; border-right:none; border-radius:10px 0 0 10px; }
 #toStudy { left:0; border-left:none; border-radius:0 10px 10px 0; }
-#modeBtn { position:absolute; z-index:105; right:14px; top:max(20px,env(safe-area-inset-top)); background:rgba(20,14,8,0.6); border:1px solid rgba(212,184,122,0.3); color:#b89c66; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:12px; padding:8px 12px; border-radius:16px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -290,9 +289,8 @@ body.in3d .room .hotspot { pointer-events:none; }
   <div class="board-content"><div id="boardCanvas"></div></div>
 </div>
 
-<button class="edge-btn" id="toGallery">藏品室</button>
-<button class="edge-btn" id="toStudy">书房</button>
-<button id="modeBtn"></button>
+<button class="edge-btn" id="toGallery" aria-label="藏品室">›</button>
+<button class="edge-btn" id="toStudy" aria-label="书房">‹</button>
 
 <div id="toast"></div>
 
@@ -309,6 +307,7 @@ body.in3d .room .hotspot { pointer-events:none; }
 <script src="three.min.js"></script>
 <script src="room3d_config.js"></script>
 <script src="room3d.js"></script>
+<script src="gallery3d.js"></script>
 <script>
 // ============================================================
 // DATA
@@ -713,7 +712,7 @@ function animatePinchBack() {
 
 document.addEventListener('click', (e) => {
   if (in3D() || 'ontouchstart' in window) return;
-  if (e.target.closest('.close-btn') || e.target.closest('#backBtn') || e.target.closest('.edge-btn') || e.target.closest('#modeBtn')) return;
+  if (e.target.closest('.close-btn') || e.target.closest('#backBtn') || e.target.closest('.edge-btn')) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   handleTap(e.clientX, e.clientY, e.target);
@@ -939,8 +938,7 @@ setTimeout(() => document.getElementById('hint').classList.add('hide'), 5000);
 // 立体房间 / 图片版
 // 默认用立体房间；设备不支持、加载失败或用户切换时，用原来的图片版。
 // ============================================================
-const VIEW_KEY = 'study_home_view';
-let mode3D = Room3D.supported() && localStorage.getItem(VIEW_KEY) !== 'picture';
+let mode3D = Room3D.supported();
 function in3D() { return mode3D && !!ROOM3D_CONFIG[currentRoom]; }
 const $id = id => document.getElementById(id);
 const LINKS = { celestial:'./cosmos.html', map:'./history.html', microscope:'./life.html', diorama_oxygen:'./life.html', diorama_cambrian:'./life.html', diorama_dinosaur:'./life.html', board_cosmos:'./cosmos.html', board_stars:'./cosmos.html', board_elements:'./cosmos.html' };
@@ -956,14 +954,12 @@ const gap = (h, x, y) => Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.ma
 async function walk3D(view) {
   const near = !!view;
   $id('hud').classList.toggle('hide', near); $id('hint').classList.add('hide'); $id('backBtn').classList.toggle('show', near); refreshButtons(near);
-  const label = near && ROOM3D_CONFIG[currentRoom].views[view].label; $id('walkLabel').textContent = label || ''; $id('walkLabel').classList.toggle('show', !!label);
   await Room3D.goto(view || null);
 }
 function stepBack() { if (in3D()) walk3D(null); else walkBack(); }
 function refreshButtons(near) {
   const on = in3D() && !near;
   $id('toGallery').classList.toggle('show', on && currentRoom === 'study'); $id('toStudy').classList.toggle('show', on && currentRoom === 'gallery');
-  $id('modeBtn').style.display = near || !Room3D.supported() ? 'none' : ''; $id('modeBtn').textContent = mode3D ? '图片版' : '立体版';
 }
 function tap3D(room, hit, held) {
   const cfg = ROOM3D_CONFIG[room], near = Room3D.view !== undefined;
@@ -975,6 +971,15 @@ function tap3D(room, hit, held) {
     const on = items.filter(h => !gap(h, x, y)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
     const by = items.map(h => [gap(h, x, y), h]).filter(q => q[0] < 22 * hit.px && q[1].w * hit.px < 60 * hit.px * hit.px * 3).sort((a, b) => a[0] - b[0])[0];
     key = on ? on.key : (!at('board') && by) ? by[1].key : null;
+  }
+  // 新藏品室：先走到跟前细看，再点一次才打开
+  if (Room3D.model) {
+    const spot = key && Room3D.PLACE[key];
+    if (spot && Room3D.view !== spot) { walk3D(spot); return; }
+    if (key) { openThing(key); return; }
+    if (at('goto-study') && !near) { gotoRoom('study'); return; }
+    const z = Room3D.zone(x, y); if (z && z !== Room3D.view) walk3D(z); else if (near) walk3D(null);
+    return;
   }
   if (key && held > LONG_PRESS && variants[key]) { swapVariant(key); return; }
   if (key) { openThing(key); return; }
@@ -1008,15 +1013,14 @@ function usePictures() {
   loadPictures(); applyRoomSize(); refreshButtons();
 }
 $id('toGallery').onclick = () => gotoRoom('gallery'); $id('toStudy').onclick = () => gotoRoom('study');
-$id('modeBtn').onclick = () => { localStorage.setItem(VIEW_KEY, mode3D ? 'picture' : '3d'); location.reload(); };
 
 (async function () {
   const total = mode3D ? ROOM3D_CONFIG.study.files : document.querySelectorAll('.layer img').length; let n = 0;
   const tick = () => { n = Math.min(total, n + 1); $id('loadingProgress').textContent = n + ' / ' + total; $id('loadingFill').style.width = n / total * 100 + '%'; };
   $id('loadingProgress').textContent = '0 / ' + total;
   if (mode3D) {
-    try { $id('hint').textContent = '拖动环视 · 双指放大 · 点物件查看'; await enter3D('study', tick); }
-    catch (e) { console.warn('立体房间没有加载成功，改用图片版', e); showToast('立体房间没加载成功，先用图片版'); usePictures(); }
+    try { await enter3D('study', tick); }
+    catch (e) { console.warn('立体房间没有加载成功，改用图片版', e); usePictures(); }
   } else { setTimeout(() => $id('loadingScreen').classList.add('hidden'), 8000); await loadPictures(tick); }
   refreshButtons(); setTimeout(() => $id('loadingScreen').classList.add('hidden'), 300);
   // 立体版先看书房；藏品室在后台悄悄备好，开门就不用等
