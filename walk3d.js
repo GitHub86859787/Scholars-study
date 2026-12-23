@@ -21,7 +21,7 @@
   const front = x => x > 3.75 ? -2.05 : -.95;
   const SPEC = {
     gallery: {
-      tex: ['room', 'item'], low: .55, high: 2.7, far: 7, items: () => GITEM, 
+      tex: ['room', 'item'], low: .55, high: 2.7, top: 2.6, dip: .1, wide: 2.6, far: 7, items: () => GITEM, 
       inside(E) { E[0] = clamp(E[0], -3.45, 4.4); E[2] = clamp(E[2], -front(E[0]), 6.9); },
       out: E => E[2] > 6.88, faceOut: 0, enter: p => [clamp(p.wall ? p.wall[0] : 0, -3, 3.6), -4.6],
       floor: (X, Y) => X > -3.9 && X < 4.7 && Y > -7.3 && Y < front(X) + .35,
@@ -31,7 +31,7 @@
       },
     },
     study: {
-      tex: ['room', 'paper', 'item'], low: .5, high: 3.3, far: 5, items: () => G.S.items,
+      tex: ['room', 'paper', 'item'], low: .5, high: 3.3, top: 3.6, dip: .16, wide: 1, far: 5, items: () => G.S.items,
       // 墙：地面的多边形往里收；桌椅、地球仪、沙发：绕开走
       inside(E) {
         for (let n = 0; n < 3; n++) {
@@ -109,6 +109,8 @@
   }
   const orbit = s => { const ce = Math.cos(s.el), t = G.home.t, d = G.home.d; return [t[0] + d * ce * Math.sin(s.az), t[1] + d * Math.sin(s.el), t[2] + d * ce * Math.cos(s.az)]; };
   // 横屏的书房：原图是竖的，铺不满，所以总览就站在屋里、门前看过去
+  // 总览时镜头最多抬到 S_.top 这么高：永远在天花板下面，看不到屋顶上面去
+  const roof = () => Math.max(G.home.el, Math.asin(clamp((S_.top - G.home.t[1]) / G.home.d, -1, 1)));
   const roomy = () => G.NAME === 'study' && innerWidth >= innerHeight;
   const home = () => { if (roomy()) return stand([.3, 2.45, 1.85], 0, .3); const tall = innerWidth < innerHeight, c = G.wide; return cp({ sh: 0, az: G.home.az, el: G.home.el, f: c.f, off: [0, 0], h: 1, z: 1, pp: G.home.pp, E: orbit(G.home), box: tall ? c.boxp : c.box, ctr: tall ? c.ctrp : c.ctr }); };
   const cp = o => ({ ...o, E: [...o.E], off: [...o.off], box: [...o.box], ctr: [...o.ctr], pp: [...o.pp] });
@@ -170,7 +172,7 @@
       if (hi > lo) s.off[0] += (clamp(pos + x, Math.min(lo, pos), Math.max(hi, pos)) - pos) * q;   // 画面装不下整间屋子：沿着展柜横着走，从拱门一直到右角
       else { G.extra = clamp(G.extra + x * q * .0045, -.3, .3); s.az = G.home.az + G.extra; }      // 横屏全景：左右侧身看
     }
-    s.el = clamp(s.el + dy * .004 * g * (Math.abs(dy) < Math.abs(dx) ? .25 : 1), G.home.el - .1, G.home.el + .32);
+    s.el = clamp(s.el + dy * .004 * g * (Math.abs(dy) < Math.abs(dx) ? .25 : 1), G.home.el - S_.dip, roof());
   }
   // 往前（r>1）或往后迈步；前面有柜子挡住时改为凑近细看
   function step(r, x0, y0) {
@@ -189,7 +191,7 @@
   function bind() {
     let d0, z0, m0, sx, sy, moved, t0; cv.style.touchAction = 'none';
     const two = () => { const [a, b] = [...P.values()]; return [Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2]; };
-    const zoom = (z, x, y) => { if (z < .88) return enter(x, y); const s = G.s, q0 = fit(), max = vw < vh ? 2.6 : 1.3; s.z = clamp(z, 1, max); const q = fit(); s.off = [s.off[0] * q / q0, s.off[1] * q / q0]; need = true; };
+    const zoom = (z, x, y) => { if (z < .88) return enter(x, y); const s = G.s, q0 = fit(), max = Math.min(S_.wide, vw < vh ? 2.6 : 1.3); s.z = clamp(z, 1, max); const q = fit(); s.off = [s.off[0] * q / q0, s.off[1] * q / q0]; need = true; };
     cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (x) {} P.set(e.pointerId, { x: e.clientX, y: e.clientY }); vx = vy = 0; if (P.size === 1) { sx = e.clientX; sy = e.clientY; moved = false; t0 = performance.now(); } else if (P.size === 2) { m0 = two(); d0 = m0[0]; z0 = G.s.z; moved = true; } wake(); });
     cv.addEventListener('pointermove', e => {
       const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (G.goal) { if (P.size === 2) { m0 = two(); d0 = m0[0]; z0 = 1; } return; }
