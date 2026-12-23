@@ -196,6 +196,7 @@ def tanks():
         for A,X,o,e in((lf,X0,(-1,0,0),(x0,x0)),(rt,X1,(1,0,0),(x1,x1))): W=[(X,Yf,Z),(X,Yb,Z),(X,Yb,z0),(X,Yf,z0)] if o[0]>0 else [(X,Yb,Z),(X,Yf,Z),(X,Yf,z0),(X,Yb,z0)]; q=x1-2 if o[0]>0 else x0+6; F(W,A if A is not None else R(*((x1-30,383,x1-5,533) if o[0]>0 else (x0+5,383,x0+30,533))),n,'glass',o,H=A if A is not None else [(e[0],376),(e[0],376),(e[0],535),(e[0],535)],nu=3,nv=5)
         # 玻璃柜里的景：背景一层、斜着的地面一层
         xa,xb=x0+4,x1-4; YY=lambda X,Yp,yg=yg:np.where(Yp<yg,Yb+.02,Yb+.02+(Yf+.03-Yb-.02)*np.clip((Yp-yg)/(533-yg),0,1)); X_,Yp=np.meshgrid(np.linspace(xa,xb,13),np.r_[np.linspace(yi,yg,6),np.linspace(yg,533,9)[1:]]); X0_=G(xa,0,Yf)[0]; W=G(X_,Yp,YY(X_,Yp)); u=(X_-xa)/(xb-xa); W[...,0]=X0+.004+(X1-X0-.008)*u; c=grid(W,'paper',n,out=(0,-1,.2),dens=1.5,ink=0); c['A']=c['H']=np.stack([X_,Yp],-1); c['src']=PL(n)
+        zi=G(0,yi,Yb+.02)[2]; dy=(Z-zi)*FX/(Yb+.02+CD); F([(X0,Yb+.02,Z),(X1,Yb+.02,Z),(X1,Yb+.02,zi),(X0,Yb+.02,zi)],[(xa,yi+dy),(xb,yi+dy),(xb,yi),(xa,yi)],PL(n),'paper',(0,-1,0),nu=3)   # 背板一直接到柜顶，抬头看不会露出后墙
         for s_,X in((1,X0+.004),(-1,X1-.004)): c=F([(X,Yf,Z),(X,Yb+.02,Z),(X,Yb+.02,z0),(X,Yf,z0)],R(*((xa,yi,xa+14,530) if s_>0 else (xb-14,yi,xb,530))),n,'glass',(s_,0,0),H=[(xa if s_>0 else xb,yi)]*2+[(xa if s_>0 else xb,530)]*2,nu=3,nv=5)
         if n in BODY:
             b=BOX[n]; g_,fl,Ls=BODY[n]; yb=float(YY(0,np.float64(g_)))-.05

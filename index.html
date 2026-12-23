@@ -147,10 +147,6 @@ html, body { width:100%; height:100%; background:#050302; overflow:hidden; font-
 body.in3d:not(.gallery3d) #room3d, body.in3d.gallery3d #gallery3d { display:block; }
 body.in3d .room { visibility:hidden; pointer-events:none; }
 body.in3d .room .hotspot { pointer-events:none; }
-.edge-btn { position:absolute; z-index:105; top:46%; background:rgba(20,14,8,0.55); border:1px solid rgba(212,184,122,0.35); color:#d4b87a; font-family:'Crimson Pro','Noto Serif SC',serif; font-size:26px; line-height:1; padding:16px 9px 20px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .4s; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
-.edge-btn.show { opacity:.92; pointer-events:auto; }
-#toGallery { right:0; border-right:none; border-radius:10px 0 0 10px; }
-#toStudy { left:0; border-left:none; border-radius:0 10px 10px 0; }
 </style>
 </head>
 <body>
@@ -289,8 +285,6 @@ body.in3d .room .hotspot { pointer-events:none; }
   <div class="board-content"><div id="boardCanvas"></div></div>
 </div>
 
-<button class="edge-btn" id="toGallery" aria-label="藏品室">›</button>
-<button class="edge-btn" id="toStudy" aria-label="书房">‹</button>
 
 <div id="toast"></div>
 
@@ -592,7 +586,7 @@ function gotoRoom(target) {
 
     pinchScale = 1;
     applyTransform();
-    refreshButtons();
+   
     setTimeout(() => overlay.classList.remove('show'), 100);
   });
 }
@@ -712,7 +706,7 @@ function animatePinchBack() {
 
 document.addEventListener('click', (e) => {
   if (in3D() || 'ontouchstart' in window) return;
-  if (e.target.closest('.close-btn') || e.target.closest('#backBtn') || e.target.closest('.edge-btn')) return;
+  if (e.target.closest('.close-btn') || e.target.closest('#backBtn')) return;
   if (document.getElementById('panel').classList.contains('open')) return;
   if (document.getElementById('boardMode').classList.contains('open')) return;
   handleTap(e.clientX, e.clientY, e.target);
@@ -951,16 +945,14 @@ function openThing(key) {
 const HOT = {}, IMG = { study:[STUDY_W, STUDY_H], gallery:[GALLERY_W, GALLERY_H] };
 for (const room of ['study', 'gallery']) HOT[room] = [...document.querySelectorAll('#' + room + ' .hotspot')].map(h => { const [W, H] = IMG[room], p = k => parseFloat(h.style[k]) / 100; return { type:h.dataset.type, key:h.dataset.key || h.dataset.board, x:p('left') * W, y:p('top') * H, w:p('width') * W, h:p('height') * H }; });
 const gap = (h, x, y) => Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h));
+function walkUI(near) {
+  $id('hud').classList.toggle('hide', near); $id('hint').classList.add('hide'); $id('backBtn').classList.toggle('show', near);
+}
 async function walk3D(view) {
-  const near = !!view;
-  $id('hud').classList.toggle('hide', near); $id('hint').classList.add('hide'); $id('backBtn').classList.toggle('show', near); refreshButtons(near);
+  walkUI(!!view);
   await Room3D.goto(view || null);
 }
 function stepBack() { if (in3D()) walk3D(null); else walkBack(); }
-function refreshButtons(near) {
-  const on = in3D() && !near;
-  $id('toGallery').classList.toggle('show', on && currentRoom === 'study'); $id('toStudy').classList.toggle('show', on && currentRoom === 'gallery');
-}
 function tap3D(room, hit, held) {
   const cfg = ROOM3D_CONFIG[room], near = Room3D.view !== undefined;
   if (!hit) { if (near) walk3D(null); return; }
@@ -972,13 +964,11 @@ function tap3D(room, hit, held) {
     const by = items.map(h => [gap(h, x, y), h]).filter(q => q[0] < 22 * hit.px && q[1].w * hit.px < 60 * hit.px * hit.px * 3).sort((a, b) => a[0] - b[0])[0];
     key = on ? on.key : (!at('board') && by) ? by[1].key : null;
   }
-  // 新藏品室：先走到跟前细看，再点一次才打开
+  // 新藏品室：点展品走到跟前，再点一次打开；点拱门回书房；点地板就走过去
   if (Room3D.model) {
-    const spot = key && Room3D.PLACE[key];
-    if (spot && Room3D.view !== spot) { walk3D(spot); return; }
-    if (key) { openThing(key); return; }
-    if (at('goto-study') && !near) { gotoRoom('study'); return; }
-    const z = Room3D.zone(x, y); if (z && z !== Room3D.view) walk3D(z); else if (near) walk3D(null);
+    if (hit.door && x < 215) walk3D('arch').then(() => { if (Room3D.view === 'arch') gotoRoom('study'); });
+    else if (key) { if (Room3D.near(key)) openThing(key); else walk3D(key); }
+    else if (hit.floor || hit.wall) walk3D(hit.floor || hit.wall);
     return;
   }
   if (key && held > LONG_PRESS && variants[key]) { swapVariant(key); return; }
@@ -1001,18 +991,19 @@ function loadPictures(onTick) {
     img.onload = img.onerror = done; img.src = img.dataset.src; delete img.dataset.src;
   })));
 }
+// 以前装到桌面的版本被锁成了竖屏，这里放开，手机横过来就能看全景
+try { screen.orientation.lock('any').catch(() => {}); } catch (e) {}
 let engineReady = false;
 async function enter3D(room, onTick) {
-  if (!engineReady) { Room3D.init($id('app'), { tap: tap3D, tick: () => onTick3D && onTick3D(), fail: usePictures }); engineReady = true; }
+  if (!engineReady) { Room3D.init($id('app'), { tap: tap3D, view: walkUI, tick: () => onTick3D && onTick3D(), fail: usePictures }); engineReady = true; }
   onTick3D = onTick; await Room3D.show(room); onTick3D = null;
   document.body.classList.add('in3d');
 }
 let onTick3D = null;
 function usePictures() {
   mode3D = false; document.body.classList.remove('in3d'); Room3D.pause(true); $id('backBtn').classList.remove('show'); $id('walkLabel').classList.remove('show'); $id('hud').classList.remove('hide');
-  loadPictures(); applyRoomSize(); refreshButtons();
+  loadPictures(); applyRoomSize();
 }
-$id('toGallery').onclick = () => gotoRoom('gallery'); $id('toStudy').onclick = () => gotoRoom('study');
 
 (async function () {
   const total = mode3D ? ROOM3D_CONFIG.study.files : document.querySelectorAll('.layer img').length; let n = 0;
@@ -1022,7 +1013,7 @@ $id('toGallery').onclick = () => gotoRoom('gallery'); $id('toStudy').onclick = (
     try { await enter3D('study', tick); }
     catch (e) { console.warn('立体房间没有加载成功，改用图片版', e); usePictures(); }
   } else { setTimeout(() => $id('loadingScreen').classList.add('hidden'), 8000); await loadPictures(tick); }
-  refreshButtons(); setTimeout(() => $id('loadingScreen').classList.add('hidden'), 300);
+  setTimeout(() => $id('loadingScreen').classList.add('hidden'), 300);
   // 立体版先看书房；藏品室在后台悄悄备好，开门就不用等
   if (mode3D && ROOM3D_CONFIG.gallery) setTimeout(() => Room3D.load('gallery').catch(() => {}), 2500);
 })();
