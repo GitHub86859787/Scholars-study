@@ -748,7 +748,8 @@ header > * { pointer-events: auto; }
 .ch-popup { background:var(--panel,rgba(18,15,12,0.96)); border:1px solid rgba(196,162,101,0.25); border-radius:8px; padding:12px 14px; margin:8px 0 12px; font-size:0.82rem; line-height:1.8; display:none; animation:chFade 0.2s ease; }
 .ch-popup.show { display:block; }
 .ch-popup .pop-t { color:var(--accent); font-weight:600; font-size:0.78rem; margin-bottom:4px; letter-spacing:0.04em; }
-.ch-popup .pop-b { color:rgba(227,217,195,0.65); }
+.ch-popup .pop-b { color:rgba(227,217,195,0.65); white-space:pre-line; }
+.ch-sec { color:#e8dcc8; font-size:1.05rem; font-weight:600; line-height:1.6; margin:34px 0 12px; }
 .ch-popup .pop-close { position:absolute; top:6px; right:8px; width:24px; height:24px; display:flex; align-items:center; justify-content:center; border:none; background:none; color:rgba(138,125,107,0.6); cursor:pointer; font-size:1rem; border-radius:50%; }
 .ch-popup .pop-close:active { background:rgba(196,162,101,0.1); }
 @keyframes chFade { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
@@ -3753,7 +3754,7 @@ document.addEventListener('click', e => {
   if(term){
     e.stopPropagation();
     const key = term.dataset.term;
-    const def = GLOSSARY[key];
+    const def = getTermDef(key);
     if(!def) return;
     const pop = document.createElement('div');
     pop.className = 'ch-popup show';
@@ -3989,7 +3990,25 @@ async function loadGlossary() {
 // Preload glossary
 loadGlossary();
 
+// 某个国家自己的词条（写在该国 json 的 terms 里）：只在这个国家里生效，优先于公共词条；值为 null 表示这里不解释
+let _ownTerms = null, _ownRe = null;
+function useCountryTerms(key) {
+  var own = _countryCache[key] && _countryCache[key].terms;
+  if(own === _ownTerms) return;
+  _ownTerms = own || null;
+  _ownRe = null;
+}
+function getTermDef(k) {
+  return _ownTerms && Object.prototype.hasOwnProperty.call(_ownTerms, k) ? _ownTerms[k] : GLOSSARY[k];
+}
 function termify(text) {
+  if(_ownTerms) {
+    if(!_ownRe) {
+      var keys = Array.from(new Set(Object.keys(_ownTerms).concat(_termKeys))).sort((a,b) => b.length - a.length);
+      _ownRe = new RegExp(keys.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    }
+    return text.replace(_ownRe, k => getTermDef(k) ? '<span class="ch-term" data-term="' + k.replace(/"/g, '&quot;') + '">' + k + '</span>' : k);
+  }
   if(!_termRe || !_termKeys.length) return text;
   return text.replace(_termRe, '<span class="ch-term" data-term="$1">$1</span>');
 }
@@ -4188,6 +4207,9 @@ function renderCountryContent() {
   const {key, chapters, events, fullText} = activeCountry;
   // Get bg data from activeCountry
   const bgMap = activeCountry.bgData || {};
+  useCountryTerms(key);
+  // 正文整篇换过的国家带版本号，旧批注不会错贴到新段落上（仍在笔记面板里）
+  const textVer = (_countryCache[key] && _countryCache[key].fullTextVersion) ? 'v' + _countryCache[key].fullTextVersion + '-' : '';
 
   if(countryMode === 'summary') {
     box.innerHTML = chapters.map(c => {
@@ -4217,6 +4239,7 @@ function renderCountryContent() {
     box.innerHTML = chapters.map(c => {
       const text = fullText[c.id] || '(内容建设中)';
       const paragraphs = text.split('\n').filter(p=>p.trim()).map((p,pi) => {
+        if(p.startsWith('## ')) return `<h3 class="ch-sec">${p.slice(3)}</h3>`;
         // Smart split: first by 。！？, then sub-split long chunks by ，、；
         var raw = p.split(/(?<=[。！？])/g).filter(s=>s.trim());
         var units = [];
@@ -4233,7 +4256,7 @@ function renderCountryContent() {
           if(buf.trim()) units.push(buf);
         });
         return units.map((s, si) => {
-          const pid = 'p-'+key+'-'+c.id+'-'+pi+'-'+si;
+          const pid = 'p-'+key+'-'+c.id+'-'+textVer+pi+'-'+si;
           const hasNote = getNoteText(pid).trim();
           let processed = termify(s);
           processed = addXLinks(processed, key);
