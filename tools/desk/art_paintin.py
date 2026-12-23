@@ -2,7 +2,7 @@
 import torch,numpy as np,cv2,sys,time,os
 from diffusers import StableDiffusionControlNetImg2ImgPipeline as P,ControlNetModel as CN,LCMScheduler
 D=os.path.dirname(os.path.abspath(__file__))+'/../dl/hf/'; dt=torch.bfloat16; G=.55
-NEG='photo, realistic, 3d render, blurry, lowres, smooth plastic, text, watermark, signature, deformed, extra limbs, extra heads'
+NEG='american flag, stars and stripes, union jack, letters, photo, realistic, 3d render, blurry, lowres, smooth plastic, text, watermark, signature, deformed, extra limbs, extra heads'
 STY='highly detailed antique pen and ink illustration with watercolor wash, fine crosshatching, engraved linework, intricate tiny details, warm candlelight, '
 def pipe():
     cn=CN.from_pretrained(D+'tile',torch_dtype=dt,use_safetensors=False); p=P.from_pretrained(D+'ds',controlnet=cn,torch_dtype=dt,variant='fp16',safety_checker=None,feature_extractor=None,requires_safety_checker=False); p.load_lora_weights(D+'lcm'); p.fuse_lora(); p.scheduler=LCMScheduler.from_config(p.scheduler.config); p.unet.to(memory_format=torch.channels_last); p.controlnet.to(memory_format=torch.channels_last); p.set_progress_bar_config(disable=True); return p
